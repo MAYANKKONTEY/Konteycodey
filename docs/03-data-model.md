@@ -95,21 +95,35 @@ Indexes: `id, &dedupeKey, platformId, subject, difficulty, status, createdAt, up
 
 `id, questionId, language, code, origin (submitted · revision · optimized · ai_generated), author (user · ai), provenance, submittedAt, createdAt`. Code is stored byte-for-byte, including trailing whitespace. Nothing updates a solution after it is written.
 
-### Attempt (table `attempts`) — Phase 2
+### Attempt (table `attempts`)
 
-`id, questionId, attemptNumber, status, language, code, activeSeconds, provenance, submittedAt, createdAt`. Only created from evidence the platform shows. `attemptCount` on the question can be known while individual attempts are not.
+`id, questionId, attemptNumber, status, language, code, activeSeconds, provenance, externalId, platformVerdict, submittedAt, createdAt`. Only created from evidence: a platform import (with the platform's own submission ID in `externalId`, so re-importing adds nothing) or your own entry. `platformVerdict` keeps the platform's text verbatim. `attemptCount` on the question can be known while individual attempts are not.
 
-### ActivitySession (table `activitySessions`) — Phase 2
+### ActivitySession (table `activitySessions`)
 
-`id, questionId, platformId, startedAt, endedAt, activeSeconds, elapsedSeconds`. Active time excludes hidden tabs and inactivity (default 2 minutes).
+`id, pageKey, questionId, platformId, url, title, startedAt, lastSeenAt, endedAt, activeSeconds, elapsedSeconds, trigger (auto · manual)`. Keyed by `pageKey`, the same identity as a question's `dedupeKey`, so time spent before you save a question attaches to it when you do. Active time counts only while the tab is visible, focused and used within the inactivity limit (default 2 minutes).
 
-### Phase 3 additions
+### QuestionEvent (table `events`)
 
-`githubCommits` (konteyCodey's commit log) and `contributionSnapshots` (GitHub contribution calendar), defined in 04-github.md §5.
+`id, questionId, at, kind, from, to, via`. The append-only history timeline (`created`, `imported`, `status_changed`, `revision_status_changed`, `solution_added`, `notes_updated`, `details_updated`, `attempt_recorded`, `reviewed`), synced as `history.json`. `via: import` marks changes caused by a platform import, so they are not counted as practice on that day.
 
-### SyncJob (table `syncJobs`) — Phase 3
+### Review (table `reviews`)
 
-`id, questionId, state (queued · running · failed · done), tries, nextRunAt, lastError, createdAt`.
+`id, questionId, reviewedAt, outcome (again · hard · good · easy)`. Spaced-repetition reviews; the next due date is computed from them, not stored.
+
+### CaptureDraft (table `drafts`)
+
+`id, createdAt, url, title, code, language, editor`. What the popup read from a page, waiting for you in the capture form. Nothing becomes a question until you save; the draft is deleted on save.
+
+### GitHub tables
+
+- `githubCommits`: konteyCodey's own commit log (source B in 04-github.md §5), keyed by `sha`.
+- `contributionSnapshots`: the GitHub contribution calendar per login and year (source A).
+- `remoteDeletions`: question folders you asked to remove from GitHub, waiting for the next sync.
+- `syncJobs`: `id, questionId, state (queued · running · failed · done), tries, nextRunAt, lastError, createdAt`.
+- `secrets`: the GitHub token, stored only here. Never exported, never synced, removed on disconnect.
+
+Database version 2 added `events`, `reviews`, `drafts`, the GitHub tables, and the `pageKey`/`externalId` indexes. The upgrade gives each existing question a `created` event.
 
 ## Duplicate detection
 
@@ -121,7 +135,7 @@ Indexes: `id, &dedupeKey, platformId, subject, difficulty, status, createdAt, up
 
 Examples: `leetcode.com/problems/two-sum/description/` and `leetcode.com/problems/two-sum/submissions/123/` are the same question; Codeforces `/contest/1915/problem/A` and `/problemset/problem/1915/a` are the same; "Two Sum" and "Two Sum II" are different.
 
-## Formulas (Phase 4, fixed now so analytics are reproducible)
+## Formulas (fixed so analytics are reproducible)
 
 - **Unique questions** = rows in `questions`.
 - **Solved questions** = questions with `status = accepted`.
@@ -135,11 +149,16 @@ Examples: `leetcode.com/problems/two-sum/description/` and `leetcode.com/problem
 ```json
 {
   "format": "konteycodey-backup",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "schemaVersion": 1,
   "exportedAt": "2026-12-08T06:45:00.000Z",
-  "data": { "questions": [], "solutions": [], "attempts": [], "activitySessions": [] }
+  "data": {
+    "questions": [], "solutions": [], "attempts": [], "activitySessions": [],
+    "events": [], "reviews": [], "githubCommits": [], "contributionSnapshots": []
+  }
 }
 ```
+
+Secrets, drafts, sync jobs and settings are never in a backup. Version 1 files still import.
 
 Import validates the whole file first and only adds records. It never overwrites a local question; matches by ID or dedupe key are skipped and reported.
