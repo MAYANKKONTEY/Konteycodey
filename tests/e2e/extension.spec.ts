@@ -169,13 +169,21 @@ test('popup detects a supported platform, talks to the page tracker and pre-fill
   await site.bringToFront();
   await popup.reload();
   await expect(popup.getByText('Current platform')).toBeVisible();
-  await expect(popup.getByText('LeetCode')).toBeVisible();
-  await expect(popup.getByText('two-sum')).toBeVisible();
+  await expect(popup.getByText('LeetCode', { exact: true })).toBeVisible();
+  await expect(popup.getByText(/Add your LeetCode username/)).toBeVisible();
+  // Title from the card's page info (public question API or tab title); the slug before it loads.
+  await expect(popup.getByText(/^(Two Sum|two-sum)$/)).toBeVisible();
+  await expect(popup.getByText('Coding today')).toBeVisible();
   // The content script answers: the timer row shows a state instead of "not available".
   await expect(popup.getByRole('button', { name: /^(Stop|Start timer)$/ })).toBeVisible();
   await expect(popup.getByText('Timer not available')).toHaveCount(0);
-  await popup.setViewportSize({ width: 340, height: 520 });
+  await popup.setViewportSize({ width: 360, height: 560 });
   await shot(popup, '06-popup');
+  // The in-page card lives in a closed shadow root (the page cannot reach it), so it is checked by screenshot.
+  await site.bringToFront();
+  await site.setViewportSize({ width: 900, height: 520 });
+  await site.waitForTimeout(1500);
+  await shot(site, '10-page-card');
 
   const [capture] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Save this question' }).click()]);
   await capture.waitForLoadState();

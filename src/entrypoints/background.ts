@@ -1,4 +1,5 @@
 import { handleContentMessage } from '../background/content-handlers';
+import { cachingFetch } from '../background/page-intel';
 import { makeClient, refreshContributions, runSync } from '../background/sync-runner';
 import { ExtensionMessageSchema } from '../core/messages';
 import { loadSettings } from '../core/settings';
@@ -36,6 +37,15 @@ export default defineBackground(() => {
     }
   });
 
+  /** Several edits within COALESCE_MS become one sync run. */
+  const scheduleSync = async () => {
+    const s = await loadSettings();
+    if (s.autoSync) await browser.alarms.create(`${SYNC_ALARM}-soon`, { when: Date.now() + COALESCE_MS });
+    return { scheduled: s.autoSync };
+  };
+  // Public platform data, shared by all tabs and limited to one request per endpoint every 20 s.
+  const platformFetch = cachingFetch((input, init) => fetch(input, { ...init, credentials: 'omit' }));
+
   const isExtensionPage = (sender: { id?: string; url?: string; tab?: unknown }) =>
     sender.id === browser.runtime.id && !!sender.url && sender.url.startsWith(browser.runtime.getURL('/'));
 
@@ -51,12 +61,7 @@ export default defineBackground(() => {
       if (msg.type === 'sync.run') {
         if (msg.reason === 'manual') return respond(runSync({ manual: true }));
         // A change: let more edits arrive, then sync once.
-        return respond(
-          loadSettings().then(async (s) => {
-            if (s.autoSync) await browser.alarms.create(`${SYNC_ALARM}-soon`, { when: Date.now() + COALESCE_MS });
-            return { scheduled: s.autoSync };
-          }),
-        );
+        return respond(scheduleSync());
       }
       if (msg.type === 'contributions.refresh') {
         return respond(
@@ -68,7 +73,18 @@ export default defineBackground(() => {
       return false;
     }
     return respond(
-      handleContentMessage(raw, { id: sender.id, url: sender.url, tabId: sender.tab?.id }, { extensionId: browser.runtime.id, openDashboard }),
+      handleContentMessage(
+        raw,
+        { id: sender.id, url: sender.url, tabId: sender.tab?.id },
+        {
+          extensionId: browser.runtime.id,
+          openDashboard,
+          fetchImpl: platformFetch,
+          onChange: async () => {
+            await scheduleSync();
+          },
+        },
+      ),
     );
   });
 

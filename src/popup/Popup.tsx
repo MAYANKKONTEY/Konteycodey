@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type ReactNode } from 'react';
-import { formatLocalDateTime, isSameLocalDay } from '../core/format';
+import { formatDuration, formatLocalDateTime, isSameLocalDay } from '../core/format';
 import { todayKey } from '../core/heatmap';
 import { revisionQueue } from '../core/insights';
 import type { TabMessage, TrackerStatus } from '../core/messages';
+import { loadSettings } from '../core/settings';
+import { languageName, STATUS_LABELS, type SubmissionStatus } from '../core/taxonomy';
 import { clock } from '../core/tracker';
 import { db } from '../db/database';
 import { pageKeyFor } from '../platforms/page-key';
@@ -82,12 +84,19 @@ export function Popup() {
 
   const today = useLiveQuery(async () => {
     const now = new Date();
-    const [all, reviews] = await Promise.all([db.questions.toArray(), db.reviews.toArray()]);
+    const [all, reviews, settings, sessions] = await Promise.all([
+      db.questions.toArray(),
+      db.reviews.toArray(),
+      loadSettings(),
+      db.activitySessions.where('lastSeenAt').aboveOrEqual(new Date(now.getTime() - 36 * 3600_000).toISOString()).toArray(),
+    ]);
     const t = todayKey();
     return {
       saved: all.filter((q) => isSameLocalDay(q.createdAt, now)).length,
       solved: all.filter((q) => q.status === 'accepted' && isSameLocalDay(q.solvedAt, now)).length,
-      due: revisionQueue(all, reviews, t).filter((p) => p.due <= t).length,
+      due: revisionQueue(all, reviews, t, settings.revisionIntervals).filter((p) => p.due <= t).length,
+      // Tracker estimate for sessions that started today (local time).
+      activeSeconds: sessions.filter((s) => isSameLocalDay(s.startedAt, now)).reduce((n, s) => n + s.activeSeconds, 0),
     };
   }, []);
 
@@ -120,7 +129,7 @@ export function Popup() {
   }
 
   return (
-    <div className="flex w-[340px] flex-col gap-3 p-4 text-sm">
+    <div className="flex w-[360px] flex-col gap-3 p-4 text-sm">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Logo size={26} />
@@ -144,8 +153,35 @@ export function Popup() {
               <Badge tone="accent">{PLATFORM_NAMES[supported.platformId]}</Badge>
             </div>
             {supported.isQuestionPage ? (
-              <div className="text-xs text-muted">
-                Question: <span className="font-mono text-text">{supported.platformQuestionId}</span>
+              <div className="flex flex-col gap-1 text-xs text-muted">
+                <div>
+                  Question:{' '}
+                  {tracker?.page?.title ? (
+                    <span className="text-text">{tracker.page.title}</span>
+                  ) : (
+                    <span className="font-mono text-text">{supported.platformQuestionId}</span>
+                  )}
+                  {tracker?.page?.difficulty && <span> · {tracker.page.difficulty}</span>}
+                </div>
+                <div>
+                  Result:{' '}
+                  {tracker?.judging ? (
+                    <span className="text-text">judging…</span>
+                  ) : tracker?.result ? (
+                    <span className="text-text">
+                      {tracker.result.status === 'accepted' ? '✓ ' : '✕ '}
+                      {STATUS_LABELS[tracker.result.status as SubmissionStatus] ?? tracker.result.verdict}
+                      {tracker.result.runtimeMs !== null && ` · ${tracker.result.runtimeMs} ms`}
+                    </span>
+                  ) : (
+                    <span>{tracker?.detectionNote ?? 'none detected yet'}</span>
+                  )}
+                </div>
+                {tracker?.result?.language && (
+                  <div>
+                    Language: <span className="text-text">{languageName(tracker.result.language)}</span>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="text-xs text-muted">
@@ -197,9 +233,10 @@ export function Popup() {
         )}
       </section>
 
-      <section className="grid grid-cols-3 gap-2" aria-label="Today">
+      <section className="grid grid-cols-4 gap-2" aria-label="Today">
         <Mini label="Saved today" value={today?.saved} />
         <Mini label="Solved today" value={today?.solved} />
+        <Mini label="Coding today" value={today ? formatDuration(today.activeSeconds) : undefined} title="Active time the tracker estimated today" />
         <Mini label="Due to revise" value={today?.due} onClick={() => openDashboard('#/analytics')} />
       </section>
 
@@ -243,11 +280,13 @@ export function Popup() {
   );
 }
 
-function Mini({ label, value, onClick }: { label: string; value: number | undefined; onClick?: () => void }) {
+function Mini({ label, value, onClick, title }: { label: string; value: number | string | undefined; onClick?: () => void; title?: string }) {
   const body = (
     <>
-      <div className="text-[11px] text-muted">{label}</div>
-      <div className="mt-0.5 text-lg font-semibold tabular-nums">{value ?? '—'}</div>
+      <div className="text-[11px] text-muted" title={title}>
+        {label}
+      </div>
+      <div className="mt-0.5 truncate text-base font-semibold tabular-nums">{value ?? '—'}</div>
     </>
   );
   return onClick ? (

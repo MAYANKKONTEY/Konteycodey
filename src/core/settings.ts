@@ -4,6 +4,13 @@
  * on/off, inactivity threshold). Tokens are never stored here.
  */
 import { z } from 'zod';
+import { NORMALIZED_DIFFICULTIES } from './taxonomy';
+
+export const CAPTURE_MODES = ['manual', 'automatic'] as const;
+export type CaptureMode = (typeof CAPTURE_MODES)[number];
+
+/** Days between reviews after each successful review (PRD §10 feature 4). */
+export const DEFAULT_REVISION_INTERVALS = [1, 3, 7, 14, 30, 60, 120];
 
 export const ANALYTICS_CADENCES = ['every_sync', '6h', 'daily', 'manual'] as const;
 
@@ -12,8 +19,25 @@ export const SettingsSchema = z.object({
   trackingEnabled: z.boolean().default(true),
   /** Minutes without keyboard/mouse input before time stops counting (PRD §6.2). */
   inactivityMinutes: z.number().min(0.5).max(30).default(2),
-  /** Show the small konteyCodey pill on question pages. */
+  /** Show the small konteyCodey card on question pages ("Question detected"). */
   showPagePill: z.boolean().default(true),
+  /**
+   * `manual`: the card offers Save/Review. `automatic`: after a submission
+   * result konteyCodey verified on the platform says Accepted, the question
+   * is saved without asking. Nothing is ever submitted or typed for you.
+   */
+  captureMode: z.enum(CAPTURE_MODES).default('manual'),
+  /** Check the platform's public data for your submission results while you are on a question page. */
+  detectSubmissions: z.boolean().default(true),
+  /** Pre-selected difficulty when the platform gives none. */
+  defaultDifficulty: z.enum(NORMALIZED_DIFFICULTIES).nullable().default(null),
+  /** Spaced-repetition intervals in days, shortest first. */
+  revisionIntervals: z
+    .array(z.number().int().min(1).max(3650))
+    .min(1)
+    .max(12)
+    .refine((xs) => xs.every((x, i) => i === 0 || x > xs[i - 1]!), 'Intervals must increase')
+    .default(DEFAULT_REVISION_INTERVALS),
   /** Pre-selected language in the capture form. */
   defaultLanguage: z.string().nullable().default(null),
   /** Pre-selected subject in the capture form. */

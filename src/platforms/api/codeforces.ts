@@ -23,6 +23,8 @@ const Submission = z.object({
   }),
   programmingLanguage: z.string(),
   verdict: z.string().optional(),
+  timeConsumedMillis: z.number().optional(),
+  memoryConsumedBytes: z.number().optional(),
 });
 export type CodeforcesSubmission = z.infer<typeof Submission>;
 
@@ -39,8 +41,10 @@ export function parseUserStatus(json: unknown): CodeforcesSubmission[] {
   return parsed.data.result ?? [];
 }
 
-export async function fetchUserStatus(handle: string, fetchImpl: FetchLike): Promise<CodeforcesSubmission[]> {
-  const url = `https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle.trim())}`;
+/** `count` limits the result to the newest submissions (used for live result checks). */
+export async function fetchUserStatus(handle: string, fetchImpl: FetchLike, count?: number): Promise<CodeforcesSubmission[]> {
+  const url =
+    `https://codeforces.com/api/user.status?handle=${encodeURIComponent(handle.trim())}` + (count ? `&from=1&count=${Math.max(1, Math.floor(count))}` : '');
   try {
     return parseUserStatus(await getJson(fetchImpl, url));
   } catch (e) {

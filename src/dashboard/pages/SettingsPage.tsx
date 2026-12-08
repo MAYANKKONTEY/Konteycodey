@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { libraryToMarkdown, questionsToCsv } from '../../core/export';
-import { ANALYTICS_CADENCES, type Settings } from '../../core/settings';
-import { LANGUAGES, SUBJECTS } from '../../core/taxonomy';
+import { ANALYTICS_CADENCES, DEFAULT_REVISION_INTERVALS, type Settings } from '../../core/settings';
+import { DIFFICULTY_LABELS, LANGUAGES, NORMALIZED_DIFFICULTIES, SUBJECTS } from '../../core/taxonomy';
 import { deleteAllData, exportBackup, importBackup, type ImportResult } from '../../db/backup';
 import { db } from '../../db/database';
 import { Button, Card, Field, Input, SectionTitle, Select } from '../../ui/components';
@@ -88,7 +88,7 @@ export function SettingsPage() {
             </label>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={settings.showPagePill} onChange={(e) => void save({ showPagePill: e.target.checked })} />
-              Show the small konteyCodey timer on question pages
+              Notifications: show the “Question detected” card and timer on question pages
             </label>
             <Field label="Pause after no input for (minutes)" htmlFor="s-idle" className="max-w-xs" hint="Between 0.5 and 30. Default 2.">
               <Input
@@ -104,6 +104,36 @@ export function SettingsPage() {
                 }}
               />
             </Field>
+          </div>
+        </Card>
+      )}
+
+      {settings && (
+        <Card className="p-5">
+          <SectionTitle description="konteyCodey never submits code, types in the editor or clicks anything on the page. Results come only from the platform's public data.">
+            Capture
+          </SectionTitle>
+          <div className="flex flex-col gap-4 text-sm">
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-medium">Capture mode</legend>
+              <label className="flex items-start gap-2">
+                <input type="radio" name="capture-mode" className="mt-1" checked={settings.captureMode === 'manual'} onChange={() => void save({ captureMode: 'manual' })} />
+                <span>
+                  Manual — the card on the page offers Review and Save; nothing is saved until you click.
+                </span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input type="radio" name="capture-mode" className="mt-1" checked={settings.captureMode === 'automatic'} onChange={() => void save({ captureMode: 'automatic' })} />
+                <span>
+                  Automatic — when konteyCodey verifies an Accepted result on the platform, the question is saved with the code in the editor at that moment.
+                  Works on Codeforces and LeetCode with your handle set on the <a href={href('/import')} className="text-accent hover:underline">Import page</a>.
+                </span>
+              </label>
+            </fieldset>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={settings.detectSubmissions} onChange={(e) => void save({ detectSubmissions: e.target.checked })} />
+              Detect submission results while I am on a question page (Codeforces: every verdict; LeetCode: accepted only)
+            </label>
           </div>
         </Card>
       )}
@@ -128,6 +158,19 @@ export function SettingsPage() {
                 ))}
               </Select>
             </Field>
+            <Field label="Default difficulty" htmlFor="s-difficulty" hint="Used only when the platform gives no difficulty.">
+              <Select
+                id="s-difficulty"
+                value={settings.defaultDifficulty ?? ''}
+                onChange={(e) => void save({ defaultDifficulty: (e.target.value || null) as Settings['defaultDifficulty'] })}
+              >
+                <option value="">None (unknown)</option>
+                {NORMALIZED_DIFFICULTIES.filter((d) => d !== 'unknown').map((d) => (
+                  <option key={d} value={d}>{DIFFICULTY_LABELS[d]}</option>
+                ))}
+              </Select>
+            </Field>
+            <IntervalsField value={settings.revisionIntervals} onSave={(revisionIntervals) => void save({ revisionIntervals })} />
           </div>
         </Card>
       )}
@@ -258,5 +301,29 @@ export function SettingsPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Revision intervals as a comma-separated list of days; saved only when valid. */
+function IntervalsField({ value, onSave }: { value: readonly number[]; onSave: (v: number[]) => void }) {
+  const [text, setText] = useState(value.join(', '));
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setText(value.join(', ')), [value]);
+  function commit() {
+    const parts = text.split(/[,\s]+/).filter(Boolean).map(Number);
+    const ok = parts.length >= 1 && parts.length <= 12 && parts.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 3650 && (i === 0 || n > parts[i - 1]!));
+    if (!ok) return setError('Whole days, increasing, 1–12 values (e.g. 1, 3, 7, 14).');
+    setError(null);
+    onSave(parts);
+  }
+  return (
+    <Field
+      label="Revision intervals (days)"
+      htmlFor="s-intervals"
+      error={error ?? undefined}
+      hint={`Days until the next review after each successful one. Default ${DEFAULT_REVISION_INTERVALS.join(', ')}.`}
+    >
+      <Input id="s-intervals" value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} aria-invalid={error ? true : undefined} />
+    </Field>
   );
 }

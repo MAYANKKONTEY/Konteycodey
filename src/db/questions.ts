@@ -61,11 +61,13 @@ const WRITE_TABLES = () => [db.questions, db.solutions, db.events, db.activitySe
 export interface CreateOptions {
   /** `imported` records where the question came from (e.g. "Codeforces API"). */
   importedFrom?: string;
+  /** Where the solution code came from. Default `manual` (typed or pasted in the form). */
+  solutionProvenance?: Solution['provenance'];
 }
 
 /** Saves a question and (optionally) its submitted solution atomically. */
 export async function createQuestion(d: QuestionDraft, now = new Date(), opts: CreateOptions = {}): Promise<Question> {
-  const built = buildRecords(d, now);
+  const built = buildRecords(d, now, opts.solutionProvenance);
   let question = built.question;
   const ts = now.toISOString();
   try {
@@ -172,7 +174,18 @@ export interface NewAttempt {
   externalId?: string | null;
   platformVerdict?: string | null;
   activeSeconds?: number | null;
+  runtimeMs?: number | null;
+  memoryKb?: number | null;
   provenance: Attempt['provenance'];
+}
+
+export interface RecordAttemptOptions {
+  /**
+   * `import` keeps the attempts out of practice-day counts (history pulled
+   * from a platform). Default: `import` for extracted attempts, otherwise null.
+   * Live detection passes null: the user practised today.
+   */
+  via?: QuestionEvent['via'];
 }
 
 /**
@@ -180,7 +193,12 @@ export interface NewAttempt {
  * platform import can run repeatedly without duplicating history. Attempts
  * are numbered in `submittedAt` order. Returns the attempts that were added.
  */
-export async function recordAttempts(questionId: string, inputs: readonly NewAttempt[], now = new Date()): Promise<Attempt[]> {
+export async function recordAttempts(
+  questionId: string,
+  inputs: readonly NewAttempt[],
+  now = new Date(),
+  opts: RecordAttemptOptions = {},
+): Promise<Attempt[]> {
   const ts = now.toISOString();
   return db.transaction('rw', db.questions, db.attempts, db.events, async () => {
     const q = await db.questions.get(questionId);
@@ -204,13 +222,17 @@ export async function recordAttempts(questionId: string, inputs: readonly NewAtt
       provenance: a.provenance,
       externalId: a.externalId ?? null,
       platformVerdict: a.platformVerdict ?? null,
+      runtimeMs: a.runtimeMs ?? null,
+      memoryKb: a.memoryKb ?? null,
       submittedAt: a.submittedAt,
       createdAt: ts,
     }));
     await db.attempts.bulkAdd(added);
     // The attempt's own date is in the attempt; this event only records when it was added.
     await db.events.bulkAdd(
-      added.map((a) => event(questionId, 'attempt_recorded', ts, String(a.attemptNumber), a.status, a.provenance === 'extracted' ? 'import' : null)),
+      added.map((a) =>
+        event(questionId, 'attempt_recorded', ts, String(a.attemptNumber), a.status, opts.via !== undefined ? opts.via : a.provenance === 'extracted' ? 'import' : null),
+      ),
     );
     const firstAttempt = [...existing, ...added].map((a) => a.submittedAt).filter((x): x is string => !!x).sort()[0] ?? null;
     await db.questions.update(questionId, {

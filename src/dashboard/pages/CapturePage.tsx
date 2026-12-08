@@ -5,6 +5,7 @@ import { PLATFORM_IDS, type PlatformId, type Provenance, type Question, type Tra
 import {
   DIFFICULTY_LABELS,
   guessLanguage,
+  languageById,
   LANGUAGES,
   normalizeDifficulty,
   NORMALIZED_DIFFICULTIES,
@@ -17,7 +18,8 @@ import {
 } from '../../core/taxonomy';
 import { loadSettings } from '../../core/settings';
 import { deleteDraft, getDraft } from '../../db/drafts';
-import { createQuestion, DuplicateQuestionError, findDuplicate, getQuestion, updateQuestion } from '../../db/questions';
+import { createQuestion, DuplicateQuestionError, findDuplicate, getQuestion, recordAttempts, updateQuestion } from '../../db/questions';
+import type { DetectedSubmission } from '../../platforms/submissions';
 import { trackedSecondsForPage } from '../../db/sessions';
 import type { ExtractedQuestion } from '../../platforms/types';
 import { fetchMetadata, suggestClassification, supportsMetadata } from '../../platforms/metadata';
@@ -132,6 +134,9 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [customSubject, setCustomSubject] = useState(false);
+  /** Results verified on the platform for this page; added as attempts on save. */
+  const [verified, setVerified] = useState<DetectedSubmission[]>([]);
+  const [askedResult, setAskedResult] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -160,11 +165,28 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
           next.code = draft.code;
           next.language = guessLanguage(draft.language) ?? next.language;
         }
+        const subs = draft?.submissions ?? [];
+        if (subs.length) {
+          const accepted = subs.find((s) => s.status === 'accepted');
+          next.status = accepted ? 'accepted' : subs[subs.length - 1]!.status;
+          next.solvedAt = accepted?.submittedAt ?? null;
+          next.provenance = { ...next.provenance, status: 'extracted', ...(accepted ? { solvedAt: 'extracted' as const } : {}) };
+          const lang = subs[subs.length - 1]!.language;
+          if (!next.language && lang && languageById(lang)) next.language = lang;
+        }
         if (!next.language && settings.defaultLanguage) next.language = settings.defaultLanguage;
         if (!next.subject && settings.defaultSubject) next.subject = settings.defaultSubject;
+        if (next.difficulty === 'unknown' && settings.defaultDifficulty) next.difficulty = settings.defaultDifficulty;
         return next;
       });
-      if (draft?.code) setNotice(`Code read from the page's ${draft.editor ?? 'editor'} (read-only, nothing was submitted). Check it before saving.`);
+      setVerified(draft?.submissions ?? []);
+      const notes: string[] = [];
+      if (draft?.code) notes.push(`Code read from the page's ${draft.editor ?? 'editor'} (read-only, nothing was submitted). Check it before saving.`);
+      if (draft?.submissions.length) {
+        const n = draft.submissions.length;
+        notes.push(`${n} result${n === 1 ? '' : 's'} verified on the platform since you opened the page; ${n === 1 ? 'it is' : 'they are'} added as attempts when you save.`);
+      }
+      if (notes.length) setNotice(notes.join(' '));
     })();
     return () => {
       cancelled = true;
@@ -295,7 +317,26 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
     }
     setSaving(true);
     try {
-      const saved = editId ? await updateQuestion(editId, result.draft) : await createQuestion(result.draft);
+      const saved = editId
+        ? await updateQuestion(editId, result.draft)
+        : await createQuestion(result.draft, new Date(), draftId && result.draft.code.trim() ? { solutionProvenance: 'extracted' } : {});
+      if (!editId && verified.length) {
+        await recordAttempts(
+          saved.id,
+          verified.map((s) => ({
+            status: s.status,
+            language: s.language,
+            submittedAt: s.submittedAt,
+            externalId: s.externalId,
+            platformVerdict: s.verdict,
+            runtimeMs: s.runtimeMs,
+            memoryKb: s.memoryKb,
+            provenance: 'extracted' as const,
+          })),
+          new Date(),
+          { via: null },
+        );
+      }
       if (draftId) await deleteDraft(draftId);
       void requestSync('change');
       navigate(href(`/q/${saved.id}`, { saved: isEdit ? 'updated' : 'created' }));
@@ -346,6 +387,32 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
       {notice && (
         <div role="status" className="rounded-lg border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm text-text">
           {notice}
+        </div>
+      )}
+      {!isEdit && draftId && !verified.length && !askedResult && form.status === 'unknown' && (
+        <div role="group" aria-label="Submission result" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-2 px-4 py-3 text-sm">
+          <span className="mr-2">
+            konteyCodey cannot see submission results on this page. <strong className="font-medium">Did your submission pass?</strong>
+          </span>
+          <Button
+            onClick={() => {
+              setForm((f) => (f ? { ...f, status: 'accepted', solvedAt: new Date().toISOString(), provenance: { ...f.provenance, status: 'manual', solvedAt: 'manual' } } : f));
+              setAskedResult(true);
+            }}
+          >
+            Yes, accepted
+          </Button>
+          <Button
+            onClick={() => {
+              setForm((f) => (f ? { ...f, status: 'attempted', provenance: { ...f.provenance, status: 'manual' } } : f));
+              setAskedResult(true);
+            }}
+          >
+            Not yet
+          </Button>
+          <Button variant="ghost" onClick={() => setAskedResult(true)}>
+            I did not submit
+          </Button>
         </div>
       )}
       {saveError && (

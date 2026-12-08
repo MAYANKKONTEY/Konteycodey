@@ -102,6 +102,11 @@ export class PageTracker {
     return this.session !== null;
   }
 
+  /** When the current session started (results before it, minus a margin, are history). */
+  get sessionStartedAt(): string | null {
+    return this.session?.startedAt ?? null;
+  }
+
   get pillVisible(): boolean {
     return this.settings.showPagePill && this.session !== null && this.dismissedUrl !== this.win.location.href;
   }
