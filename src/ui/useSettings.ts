@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadSettings, onSettingsChanged, saveSettings, type Settings } from '../core/settings';
+import { loadSettings, onSettingsChanged, parseSettings, saveSettings, type Settings } from '../core/settings';
 
 /** Current settings (null while loading) and a saver. */
 export function useSettings(): [Settings | null, (patch: Partial<Settings>) => Promise<void>] {
@@ -16,6 +16,9 @@ export function useSettings(): [Settings | null, (patch: Partial<Settings>) => P
   return [
     settings,
     async (patch) => {
+      // Show the change at once (controlled inputs would otherwise snap back
+      // until storage answers), then settle on what was actually stored.
+      setSettings((s) => (s ? parseSettings({ ...s, ...patch }) : s));
       setSettings(await saveSettings(patch));
     },
   ];

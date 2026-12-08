@@ -18,6 +18,8 @@ test('manifest requests only the minimum permissions', async ({ context, extensi
   // GitHub access is optional: requested only when the user connects.
   expect(manifest.host_permissions.some((h: string) => h.includes('github'))).toBe(false);
   expect(manifest.optional_host_permissions).toEqual(['https://api.github.com/*', 'https://github.com/*']);
+  // The optional AI assistant needs no permission: Anthropic's API allows browser origins.
+  expect(JSON.stringify(manifest)).not.toContain('anthropic');
   // Content scripts run only on the supported platforms.
   for (const cs of manifest.content_scripts) {
     expect(cs.matches.every((m: string) => manifest.host_permissions.includes(m))).toBe(true);
@@ -58,7 +60,11 @@ test('manual capture → detail → duplicate detection → search → persisten
   await page.getByLabel('Attempts').fill('3');
   await page.getByLabel('Time spent (minutes)').fill('25');
   await page.getByLabel('Time complexity').fill('O(n)');
-  await page.getByLabel('What I got wrong').fill('Returned values instead of indices on the first try.');
+  await page.getByLabel('What did I get wrong?').fill('Returned values instead of indices on the first try.');
+  await page.getByLabel('What is the correct approach?').fill('One pass with a **hash map**:\n\n- store each value\n- look up `target - x`');
+  await page.getByLabel('Which concepts did I use?').fill('Complement lookup');
+  await page.getByLabel('Which concepts did I use?').press('Enter');
+  await page.getByLabel('Can I solve this again without help?').selectOption('yes');
   await shot(page, '02-capture-form');
   await page.getByRole('button', { name: 'Save question' }).first().click();
 
@@ -68,6 +74,11 @@ test('manual capture → detail → duplicate detection → search → persisten
   await expect(page.getByText('25m')).toBeVisible();
   await expect(page.locator('pre code')).toHaveText(TWO_SUM_CODE, { useInnerText: false });
   await expect(page.getByText('Written by you')).toBeVisible();
+  // Notes render as Markdown (text nodes only), in the order of the prompts.
+  await expect(page.locator('strong', { hasText: 'hash map' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'store each value' })).toBeVisible();
+  await expect(page.getByText('Yes, on my own')).toBeVisible();
+  await expect(page.getByText('Complement lookup').first()).toBeVisible();
 
   // Add a revision; the original submission must stay unchanged and first.
   await page.getByRole('button', { name: 'Add solution' }).click();
@@ -305,4 +316,93 @@ test('multi-select exports CSV without formula injection', async ({ dashboard })
   await page.getByRole('button', { name: 'Export CSV' }).click();
   const csv = readFileSync(await (await downloadPromise).path(), 'utf8');
   expect(csv.split('\r\n')[1]!.startsWith("'=cmd|calc,")).toBe(true);
+});
+
+test('optional AI assistant: off by default, previews the request, labels the answer, saves code as AI-written', async ({ context, dashboard }) => {
+  const requests: Array<{ url: string; auth: string | null; body: Record<string, unknown> }> = [];
+  await context.route('https://api.anthropic.com/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    requests.push({ url: req.url(), auth: req.headers()['authorization'] ?? null, body: req.postDataJSON() });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*', 'request-id': 'req_e2e' },
+      body: JSON.stringify({
+        id: 'msg_e2e',
+        type: 'message',
+        role: 'assistant',
+        model: 'claude-opus-5-5',
+        content: [{ type: 'text', text: 'Your solution is already **O(n)**. A tidier version:\n\n```python\ndef two_sum(nums, target):\n    seen = {}\n    for i, n in enumerate(nums):\n        if target - n in seen:\n            return [seen[target - n], i]\n        seen[n] = i\n```' }],
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        stop_details: null,
+        usage: { input_tokens: 200, output_tokens: 80 },
+      }),
+    });
+  });
+
+  // A question with code.
+  const page = await dashboard('#/capture');
+  await page.getByLabel('Title').fill('Two Sum');
+  await page.getByLabel('Subject').selectOption('dsa');
+  await page.getByLabel('Language').selectOption('python');
+  await page.getByLabel('Code').fill(TWO_SUM_CODE);
+  await page.getByLabel('What did I get wrong?').fill('PRIVATE NOTE');
+  await page.getByRole('button', { name: 'Save question' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Two Sum', level: 1 })).toBeVisible();
+  const questionUrl = page.url().split('?')[0]!;
+  // Off by default: no assistant on the page.
+  await expect(page.getByRole('heading', { name: 'AI assistant' })).toHaveCount(0);
+
+  // Turn it on and save a key.
+  await page.goto(page.url().split('#')[0] + '#/settings');
+  await page.getByLabel(/Turn on the AI assistant/).check();
+  await page.getByLabel('Anthropic API key').fill('sk-ant-e2e-0000');
+  await page.getByRole('button', { name: 'Save key' }).click();
+  await expect(page.getByText('API key saved (ends in')).toBeVisible();
+  await expect(page.getByLabel('Anthropic API key')).toHaveCount(0);
+  await page.getByLabel('Model').selectOption('claude-opus-5-5');
+  await expect(page.getByText(/opt into Anthropic’s server-side fallback/)).toBeVisible();
+  await shot(page, '12-ai-settings');
+
+  // Question page: pick a task, preview, send.
+  await page.goto(questionUrl);
+  await expect(page.getByRole('heading', { name: 'AI assistant' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Suggest an optimized version' }).click();
+  await page.getByText('Preview exactly what will be sent').click();
+  const preview = page.locator('details pre').nth(1);
+  await expect(preview).toContainText('<solution language="Python">');
+  await expect(preview).toContainText('Title: Two Sum');
+  await expect(preview).not.toContainText('PRIVATE NOTE');
+  await page.getByLabel('Include my learning notes').check();
+  await expect(preview).toContainText('PRIVATE NOTE');
+  await page.getByLabel('Include my learning notes').uncheck();
+  expect(requests).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Send to Claude' }).click();
+  const answer = page.getByRole('article', { name: 'AI-generated: Suggest an optimized version' });
+  await expect(answer).toBeVisible();
+  await expect(answer.getByText('AI-generated', { exact: true })).toBeVisible();
+  await expect(answer.getByText(/Claude Opus 5\.5 ·/)).toBeVisible();
+  await expect(answer.locator('strong', { hasText: 'O(n)' })).toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(new URL(requests[0]!.url).pathname).toBe('/v1/messages');
+  expect(requests[0]!.auth).toBe('Bearer sk-ant-e2e-0000');
+  expect(requests[0]!.body).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', output_config: { effort: 'medium' } });
+  expect(JSON.stringify(requests[0]!.body)).not.toContain('PRIVATE NOTE');
+  await shot(page, '13-ai-answer');
+
+  // Suggested code is stored only as an AI-written solution.
+  await answer.getByRole('button', { name: 'Save code as AI-generated solution' }).click();
+  await expect(answer.getByText('Saved as an AI-generated solution.')).toBeVisible();
+  await page.getByRole('tab', { name: /AI-generated/ }).click();
+  await expect(page.getByText('AI-generated', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('pre code').first()).toContainText('def two_sum(nums, target):');
+
+  // Analytics: the weekly review sends aggregates only.
+  await page.goto(page.url().split('#')[0] + '#/analytics');
+  await page.getByText('Preview exactly what will be sent').click();
+  await expect(page.locator('details pre').nth(1)).toContainText('"thisWeek"');
+  await expect(page.locator('details pre').nth(1)).not.toContainText('Two Sum');
 });

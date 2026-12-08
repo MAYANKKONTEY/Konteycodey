@@ -4,6 +4,7 @@
  * on/off, inactivity threshold). Tokens are never stored here.
  */
 import { z } from 'zod';
+import { AI_EFFORTS, AI_MODEL_IDS, DEFAULT_AI_MODEL } from './ai';
 import { NORMALIZED_DIFFICULTIES } from './taxonomy';
 
 export const CAPTURE_MODES = ['manual', 'automatic'] as const;
@@ -49,6 +50,14 @@ export const SettingsSchema = z.object({
   /** Usernames for platform imports (public data only). */
   leetcodeUsername: z.string().nullable().default(null),
   codeforcesHandle: z.string().nullable().default(null),
+  /**
+   * Optional AI assistant (off by default). Uses the user's own Anthropic
+   * API key, stored separately as a secret; nothing is sent unless the user
+   * presses a button and confirms the preview.
+   */
+  aiEnabled: z.boolean().default(false),
+  aiModel: z.enum(AI_MODEL_IDS).default(DEFAULT_AI_MODEL),
+  aiEffort: z.enum(AI_EFFORTS).default('medium'),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

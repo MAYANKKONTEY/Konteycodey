@@ -3,7 +3,11 @@ import { useState, type ReactNode } from 'react';
 import { formatDuration, formatLocalDate, formatLocalDateTime } from '../../core/format';
 import { todayKey } from '../../core/heatmap';
 import { describeEvent } from '../../core/history';
+import { timeToFirstSolve } from '../../core/analytics';
+import { assignmentKey } from '../../core/identity';
 import { reviewPlan } from '../../core/insights';
+import { noteSections } from '../../core/notes';
+import { Markdown } from '../../ui/Markdown';
 import { REVIEW_OUTCOMES, SOLUTION_ORIGIN_LABELS, type Attempt, type Provenance, type Question, type Solution, type TrackedField } from '../../core/model';
 import { LANGUAGES, languageName, REVISION_LABELS, REVISION_STATUSES, STATUS_LABELS, subjectName, type RevisionStatus } from '../../core/taxonomy';
 import { db } from '../../db/database';
@@ -14,6 +18,7 @@ import { repoUrl, useGithub } from '../../ui/useGithub';
 import { useSettings } from '../../ui/useSettings';
 import { OUTCOME_HINTS, OUTCOME_LABELS } from './AnalyticsPage';
 import { PLATFORM_NAMES } from '../../platforms/registry';
+import { QuestionAiCard } from '../ai';
 import {
   Badge,
   Button,
@@ -34,6 +39,14 @@ import { href, navigate, useRoute } from '../../ui/router';
 export function QuestionDetailPage({ id }: { id: string }) {
   const question = useLiveQuery(() => db.questions.get(id), [id], null);
   const [settings] = useSettings();
+  const sessions = useLiveQuery(() => db.activitySessions.where('questionId').equals(id).toArray(), [id]);
+  const parts = useLiveQuery(async () => {
+    const q = await db.questions.get(id);
+    const key = q ? assignmentKey(q) : null;
+    if (!key) return [];
+    const all = await db.questions.filter((x) => x.id !== id && x.assignment != null && assignmentKey(x) === key).toArray();
+    return all.sort((a, b) => (a.assignment!.part ?? '').localeCompare(b.assignment!.part ?? '', undefined, { numeric: true }) || a.title.localeCompare(b.title));
+  }, [id, question?.assignment?.title, question?.platformId]);
   const solutions = useLiveQuery(
     async () => (await db.solutions.where('questionId').equals(id).toArray()).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [id],
@@ -67,6 +80,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
   }
 
   const plan = reviewPlan(q, reviews ?? [], todayKey(), settings?.revisionIntervals);
+  const firstSolve = timeToFirstSolve(q, attempts ?? [], sessions ?? []);
   const syncLabel = { local_only: 'Not synced yet', pending: 'Waiting to sync', synced: 'Synced', error: 'Sync failed' }[q.sync.state];
 
   return (
@@ -128,6 +142,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
           )}
           <SolutionsCard question={q} solutions={solutions ?? []} />
           <NotesCard question={q} />
+          <QuestionAiCard question={q} solutions={solutions ?? []} attempts={attempts ?? []} platformName={platform} />
           <AttemptsCard attempts={attempts ?? []} />
           <Card className="p-5">
             <SectionTitle description="Append-only: every change to this question, oldest at the bottom.">History</SectionTitle>
@@ -200,6 +215,20 @@ export function QuestionDetailPage({ id }: { id: string }) {
             <Meta label="Attempts" field="attemptCount" q={q}>{q.attemptCount ?? 'Unknown'}</Meta>
             <Meta label="Time spent" field="activeSeconds" q={q}>{q.activeSeconds == null ? 'Unknown' : formatDuration(q.activeSeconds)}</Meta>
             <Meta label="Solved" field="solvedAt" q={q}>{q.solvedAt ? formatLocalDateTime(q.solvedAt) : '—'}</Meta>
+            <Meta label="Time to first solve" q={q}>
+              {firstSolve ? (
+                <span title={`From ${formatLocalDateTime(firstSolve.startedAt)} (first recorded work) to ${formatLocalDateTime(firstSolve.solvedAt)}`}>
+                  {formatDuration(firstSolve.elapsedSeconds)}
+                  {firstSolve.activeSeconds !== null && <span className="text-muted"> · {formatDuration(firstSolve.activeSeconds)} active</span>}
+                  {firstSolve.attempts !== null && (
+                    <span className="text-muted"> · {firstSolve.attempts} attempt{firstSolve.attempts === 1 ? '' : 's'}</span>
+                  )}
+                  <span className="ml-1"><ProvenanceTag provenance="derived" /></span>
+                </span>
+              ) : (
+                <span className="text-muted">{q.status === 'accepted' ? 'Not enough recorded to tell' : '—'}</span>
+              )}
+            </Meta>
             <Meta label="Complexity" q={q}>
               {q.timeComplexity || q.spaceComplexity ? (
                 <span className="font-mono text-xs">
@@ -208,6 +237,33 @@ export function QuestionDetailPage({ id }: { id: string }) {
               ) : '—'}
             </Meta>
             <Meta label="Company tags" field="companyTags" q={q}>{q.companyTags.length ? q.companyTags.join(', ') : '—'}</Meta>
+            <Meta label="Related concepts" field="concepts" q={q}>
+              {q.concepts?.length ? (
+                <div className="flex flex-wrap gap-1">
+                  {q.concepts.map((c) => <Badge key={c}>{c}</Badge>)}
+                </div>
+              ) : '—'}
+            </Meta>
+            {q.assignment && (
+              <Meta label="Assignment" q={q}>
+                <div>
+                  {q.assignment.title}
+                  {q.assignment.part && <span className="text-muted"> · {q.assignment.part}</span>}
+                </div>
+                {parts && parts.length > 0 && (
+                  <ul className="mt-1 flex flex-col gap-0.5 text-xs">
+                    {parts.map((p) => (
+                      <li key={p.id}>
+                        <a href={href(`/q/${p.id}`)} className="text-accent hover:underline">
+                          {p.assignment?.part ? `${p.assignment.part}: ` : ''}
+                          {p.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Meta>
+            )}
             <Meta label="Revision" q={q}>{REVISION_LABELS[q.revisionStatus]}</Meta>
             <Meta label="GitHub" q={q}>
               {!gh?.config ? (
@@ -348,13 +404,7 @@ function AddSolutionForm({ question, onDone }: { question: Question; onDone: (ad
 }
 
 function NotesCard({ question }: { question: Question }) {
-  const sections: Array<[string, string | null]> = [
-    ['My approach', question.notes.approach],
-    ['What I got wrong', question.notes.mistakes],
-    ['What I learned', question.notes.learned],
-    ['Other notes', question.notes.general],
-  ];
-  const filled = sections.filter(([, v]) => v);
+  const filled = noteSections(question);
   return (
     <Card className="p-5">
       <SectionTitle description="Private to you. Never included in a public portfolio unless you choose to.">Learning notes</SectionTitle>
@@ -367,10 +417,10 @@ function NotesCard({ question }: { question: Question }) {
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          {filled.map(([label, value]) => (
-            <div key={label}>
-              <h3 className="mb-1 text-xs font-medium text-muted">{label}</h3>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">{value}</p>
+          {filled.map((sec) => (
+            <div key={sec.key}>
+              <h3 className="mb-1 text-xs font-medium text-muted">{sec.heading}</h3>
+              <Markdown source={sec.body} />
             </div>
           ))}
         </div>

@@ -39,17 +39,17 @@ flowchart LR
 | 1 | Extension manager (manifest, lifecycle) | `wxt.config.ts`, `src/entrypoints/background.ts` | Done |
 | 2 | Platform detection | `src/platforms/registry.ts`, `src/platforms/<platform>/` | Done at URL level for LeetCode, HackerRank, CodeChef, Codeforces. NextWave: host only (question URL shape unverified) |
 | 3 | Question metadata | `src/platforms/metadata.ts`, `src/platforms/api/` | Done via public endpoints (LeetCode, HackerRank, CodeChef). No in-page DOM extraction |
-| 4 | Submission detection | `PlatformAdapter.extractSubmission` (interface only) | **Not built**: needs verified page structure. History import covers Codeforces (all) and LeetCode (last 20 accepted) |
+| 4 | Submission detection | `src/platforms/submissions.ts`, `src/background/page-intel.ts` | Done from **public data only**, never from page DOM: Codeforces `user.status` (every verdict) and LeetCode `recentAcSubmissionList` (accepted only), polled every 30 s while a question page is visible and your handle is set. Not available for NextWave, HackerRank, CodeChef. History import covers Codeforces (all) and LeetCode (last 20 accepted) |
 | 5 | Code extraction | `src/content/editor-reader.ts` + MAIN-world bridge | Done for Monaco / CodeMirror 5 / Ace public APIs, on request, read-only; always shown for review before saving |
 | 6 | Classification engine | `src/core/taxonomy.ts` | Done: vocabulary, aliases, difficulty normalization, suggestions marked `suggested` |
 | 7 | Time tracking | `src/core/tracker.ts`, `src/content/page-tracker.ts`, `src/db/sessions.ts` | Done |
 | 8 | Local storage | `src/db/` | Done |
 | 9 | GitHub authentication | `src/github/auth.ts` | Done: fine-grained token, or device flow with your own GitHub App |
-| 10 | GitHub sync | `src/github/engine.ts`, `src/background/sync-runner.ts` | Done; tested against an in-memory GitHub fake, not yet against github.com |
+| 10 | GitHub sync | `src/github/engine.ts`, `src/background/sync-runner.ts` | Done; tested against an in-memory GitHub fake. Live test `npm run test:live` exists; not yet run against github.com (needs your token) |
 | 11 | Analytics engine | `src/core/analytics.ts`, `src/core/heatmap.ts`, `src/github/repo-analytics.ts` | Done (pure functions) |
-| 12 | Learning intelligence | `src/core/insights.ts` | Done, rule-based; optional AI not built |
-| 13 | Dashboard | `src/dashboard/` | Done: overview, questions, capture, detail, breakdowns, activity, analytics, GitHub, import, settings |
-| 14 | Settings and privacy | `src/dashboard/pages/SettingsPage.tsx` | Done: tracking, defaults, sync, export, import, delete |
+| 12 | Learning intelligence | `src/core/insights.ts`; optional AI: `src/core/ai.ts`, `src/ai/client.ts`, `src/dashboard/ai.tsx` | Rule-based insights done. Optional AI assistant (your own Anthropic key, off by default): explain / review / optimize a solution, weekly review; answers labelled AI-generated |
+| 13 | Dashboard | `src/dashboard/` | Done: overview, questions (with date-range filter), capture, detail, breakdowns with drill-down pages per platform/subject/topic/language/difficulty, activity, analytics, GitHub, import, settings |
+| 14 | Settings and privacy | `src/dashboard/pages/SettingsPage.tsx` | Done: tracking, capture mode, result detection, defaults, revision intervals, sync, AI assistant, export, import, delete |
 
 Rule: platform-specific code lives only under `src/platforms/` and `src/import/`. `core`, `db` and `dashboard` know nothing about any website.
 
@@ -80,6 +80,8 @@ Konteycodey/
 │   │   ├── export.ts        # CSV (formula-injection guard), Markdown
 │   │   ├── html.ts          # statement sanitizer
 │   │   ├── messages.ts settings.ts format.ts
+│   │   ├── markdown.ts notes.ts # safe Markdown subset → data tree; note sections
+│   │   ├── ai.ts            # optional AI: models, prompts (what is sent), result schema
 │   ├── platforms/           # everything site-specific
 │   │   ├── types.ts registry.ts hosts.ts url-utils.ts page-key.ts tab-title.ts
 │   │   ├── metadata.ts      # public metadata lookups (LeetCode GraphQL, Codeforces API)
@@ -88,7 +90,8 @@ Konteycodey/
 │   ├── import/              # history import (Codeforces, LeetCode public APIs)
 │   ├── github/              # auth, REST/GraphQL client, sync engine, paths, renderers,
 │   │                        # commit messages, contribution snapshot, repo analytics
-│   ├── db/                  # IndexedDB (Dexie): schema, repository, drafts, sessions, backup
+│   ├── ai/                  # Anthropic API client (lazy-loaded SDK, your own key)
+│   ├── db/                  # IndexedDB (Dexie): schema, repository, drafts, sessions, backup, AI answers
 │   ├── dashboard/           # dashboard app: App, Sidebar, pages/
 │   ├── popup/               # popup app
 │   └── ui/                  # design tokens, components, charts, router, theme, hooks
@@ -113,3 +116,4 @@ Konteycodey/
 | D9 | **GitHub App + device flow**, no backend | OAuth web flow + token-exchange server; personal access token | See 05-security.md. No client secret is needed, tokens are limited to the repos you pick, and there is nothing to host. |
 | D10 | Theme preference in `localStorage`; everything else in IndexedDB | All in IndexedDB | Synchronous read avoids a wrong-theme flash on first paint. |
 | D11 | In-memory search | IndexedDB full-text index | Personal libraries are small; a scan is simpler and fast enough. Revisit above ~20k questions. |
+| D12 | Optional AI calls go **straight from the dashboard to api.anthropic.com with your own key** | A konteyCodey proxy server holding a shared key | No server to run or trust, no shared secret in the source, and you control cost and data. Anthropic's API allows browser origins (checked with a CORS preflight on 2026-12-08), so no extra browser permission is needed. The SDK is loaded only when the assistant is used. |

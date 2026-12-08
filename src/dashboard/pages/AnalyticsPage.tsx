@@ -11,6 +11,13 @@ import { Button, Card, SectionTitle } from '../../ui/components';
 import { href } from '../../ui/router';
 import { useLibrary } from '../../ui/useLibrary';
 import { WeeklyReport } from './OverviewPage';
+import { WeeklyAiCard } from '../ai';
+import type { WeeklyStats } from '../../core/ai';
+import type { WeekSummary } from '../../core/analytics';
+
+function weekTotals(w: WeekSummary): WeeklyStats['thisWeek'] {
+  return { saved: w.saved, solved: w.solved, attempts: w.attempts, activeMinutes: Math.round(w.activeSeconds / 60), activeDays: w.activeDays, reviews: w.reviews };
+}
 
 export const OUTCOME_LABELS: Record<ReviewOutcome, string> = { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' };
 export const OUTCOME_HINTS: Record<ReviewOutcome, string> = {
@@ -41,6 +48,21 @@ export function AnalyticsPage() {
     };
   }, [lib, today, intervals]);
 
+  const aiStats = useMemo((): WeeklyStats | null => {
+    if (!lib || !data) return null;
+    return {
+      weekStart: data.week.start,
+      weekEnd: data.week.end,
+      thisWeek: weekTotals(data.week),
+      lastWeek: weekTotals(data.lastWeek),
+      libraryQuestions: lib.questions.length,
+      revisionsDue: data.queue.filter((p) => p.due <= today).length,
+      weakTopics: data.weak.slice(0, 5).map((t) => ({ topic: t.topic, evidence: t.reason })),
+      strongTopics: data.strong.slice(0, 5).map((t) => ({ topic: t.topic, evidence: t.reason })),
+      recurringMistakes: data.mistakes.map((m) => ({ pattern: m.label, questions: m.questionIds.length })),
+    };
+  }, [lib, data, today]);
+
   if (!lib || !data) return <p className="text-sm text-muted">Loading…</p>;
   const qById = new Map(lib.questions.map((q) => [q.id, q]));
   const due = data.queue.filter((p) => p.due <= today);
@@ -60,7 +82,8 @@ export function AnalyticsPage() {
       <header>
         <h1 className="text-xl font-semibold tracking-tight">Analytics</h1>
         <p className="mt-1 text-sm text-muted">
-          Explainable, rule-based insights from your own records. Nothing is reported without enough evidence, and no AI is involved.
+          Explainable, rule-based insights from your own records. Nothing is reported without enough evidence, and no AI is involved in them.
+          {settings?.aiEnabled && ' The optional AI weekly review at the bottom is separate and labelled as AI-generated.'}
         </p>
       </header>
 
@@ -160,6 +183,7 @@ export function AnalyticsPage() {
         </Card>
         <WeeklyReport week={data.week} lastWeek={data.lastWeek} />
       </div>
+      {aiStats && <WeeklyAiCard stats={aiStats} />}
     </div>
   );
 }

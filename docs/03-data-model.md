@@ -83,9 +83,11 @@ erDiagram
 | `attemptCount` | int \| null | |
 | `activeSeconds` | int \| null | tracker estimate or manual entry |
 | `timeComplexity`, `spaceComplexity` | string \| null | |
-| `notes` | `{ approach, mistakes, learned, general }` | Markdown text; synced to your repo (see 04-github.md §1) |
+| `notes` | `{ problem, initialApproach, mistakes, whyFailed, approach, explanation, learned, general, canSolveAgain }` | Markdown text answering the PRD §5.3 prompts (*What was the problem?* … *What did I learn?*); `canSolveAgain` is `yes · with_hints · not_yet · null`. Synced to your repo (see 04-github.md §1) |
+| `concepts` | string[] | *Which concepts did I use?* — free text, never inferred |
+| `assignment` | `{ title, part } \| null` | Links the parts of one assignment (for example a NextWave assignment with several questions). Questions with the same platform and normalized title are shown together |
 | `revisionStatus` | `none · needs_revision · learning · understood · mastered` | |
-| `provenance` | `{ [field]: extracted · derived · suggested · manual }` | per tracked field |
+| `provenance` | `{ [field]: extracted · derived · suggested · manual · ai }` | per tracked field (`ai` is used only for code the AI assistant suggested and you chose to save) |
 | `attemptedAt`, `solvedAt`, `createdAt`, `updatedAt` | UTC ISO \| null | `solvedAt` only when `status = accepted` |
 | `sync` | `{ state, remotePath, lastSyncedAt, lastError }` | `local_only · pending · synced · error` |
 
@@ -93,7 +95,7 @@ Indexes: `id, &dedupeKey, platformId, subject, difficulty, status, createdAt, up
 
 ### Solution (table `solutions`) — append-only
 
-`id, questionId, language, code, origin (submitted · revision · optimized · ai_generated), author (user · ai), provenance, submittedAt, createdAt`. Code is stored byte-for-byte, including trailing whitespace. Nothing updates a solution after it is written.
+`id, questionId, language, code, origin (submitted · revision · optimized · ai_generated), author (user · ai), provenance, submittedAt, createdAt`. Code is stored byte-for-byte, including trailing whitespace. Nothing updates a solution after it is written. AI-suggested code is stored only when you press *Save code as AI-generated solution*, always with `origin: ai_generated`, `author: ai`, `provenance: ai`, and it does not add to the languages you solved in.
 
 ### Attempt (table `attempts`)
 
@@ -121,9 +123,17 @@ Indexes: `id, &dedupeKey, platformId, subject, difficulty, status, createdAt, up
 - `contributionSnapshots`: the GitHub contribution calendar per login and year (source A).
 - `remoteDeletions`: question folders you asked to remove from GitHub, waiting for the next sync.
 - `syncJobs`: `id, questionId, state (queued · running · failed · done), tries, nextRunAt, lastError, createdAt`.
-- `secrets`: the GitHub token, stored only here. Never exported, never synced, removed on disconnect.
+- `secrets`: the GitHub token and, if you add one, your Anthropic API key. Stored only here. Never exported, never synced; removed on disconnect / *Remove key* / delete-all.
 
-Database version 2 added `events`, `reviews`, `drafts`, the GitHub tables, and the `pageKey`/`externalId` indexes. The upgrade gives each existing question a `created` event.
+### AiResult (table `aiResults`)
+
+`id, questionId (null for the weekly review), solutionId, task (explain · review · optimize · weekly), requestedModel, model (the model that wrote it), fellBack, effort, text (Markdown), truncated, inputTokens, outputTokens, createdAt`. Answers from the optional AI assistant. Kept apart from your notes and solutions, always shown under an *AI-generated* label, included in backups, deleted with their question, never synced to GitHub.
+
+### Versions
+
+- Database version 2 added `events`, `reviews`, `drafts`, the GitHub tables, and the `pageKey`/`externalId` indexes. The upgrade gives each existing question a `created` event.
+- Version 3 added the full set of note prompts, `concepts` and `assignment`. The upgrade fills them empty; nothing is guessed.
+- Version 4 added `aiResults`. No data changes.
 
 ## Duplicate detection
 
@@ -154,11 +164,12 @@ Examples: `leetcode.com/problems/two-sum/description/` and `leetcode.com/problem
   "exportedAt": "2026-12-08T06:45:00.000Z",
   "data": {
     "questions": [], "solutions": [], "attempts": [], "activitySessions": [],
-    "events": [], "reviews": [], "githubCommits": [], "contributionSnapshots": []
+    "events": [], "reviews": [], "githubCommits": [], "contributionSnapshots": [],
+    "aiResults": []
   }
 }
 ```
 
-Secrets, drafts, sync jobs and settings are never in a backup. Version 1 files still import.
+Secrets (GitHub token, Anthropic API key), drafts, sync jobs and settings are never in a backup. Version 1 files still import, and version 2 files written before `aiResults` existed import unchanged (the list defaults to empty).
 
 Import validates the whole file first and only adds records. It never overwrites a local question; matches by ID or dedupe key are skipped and reported.
