@@ -50,12 +50,11 @@ function readMonaco(w: Record<string, unknown>): EditorRead | null {
   const monaco = w.monaco as MonacoGlobal | undefined;
   if (!monaco?.editor) return null;
   const editors = monaco.editor.getEditors?.() ?? [];
-  // Prefer the focused editor, then the one with the most code.
-  const models = editors.length
-    ? [editors.find((e) => e.hasTextFocus?.())?.getModel(), ...editors.map((e) => e.getModel())]
-    : (monaco.editor.getModels?.() ?? []);
-  const candidates = models.filter((m): m is MonacoModel => !!m && !m.isDisposed?.());
-  const best = candidates.find((m) => m === models[0]) ?? candidates.sort((a, b) => b.getValue().length - a.getValue().length)[0];
+  const live = (m: MonacoModel | null | undefined): m is MonacoModel => !!m && !m.isDisposed?.();
+  // Prefer the focused editor, then the model with the most code.
+  const focused = editors.find((e) => e.hasTextFocus?.())?.getModel();
+  const models = (editors.length ? editors.map((e) => e.getModel()) : (monaco.editor.getModels?.() ?? [])).filter(live);
+  const best = live(focused) ? focused : [...models].sort((a, b) => b.getValue().length - a.getValue().length)[0];
   if (!best) return null;
   return { code: best.getValue(), language: monacoLanguage(best), editor: 'monaco' };
 }

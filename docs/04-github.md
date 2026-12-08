@@ -4,10 +4,12 @@ Phase 0 deliverable 5, extended with the **Complete GitHub contribution & activi
 
 Two repositories are involved; keep them apart:
 
-| Repository | Holds | Default name |
+| Repository | Holds | Name |
 |---|---|---|
-| **Source code** (this project) | the extension | `konteycodey-extension` |
-| **Your learning record** (written by the extension) | everything you practise | `konteyCodey` (PRD §7.1), any name allowed |
+| **Source code** (this project) | the extension | `MAYANKKONTEY/Konteycodey` |
+| **Your learning record** (written by the extension) | everything you practise | your choice; the UI suggests `coding-journey` |
+
+GitHub repository names are case-insensitive, so the PRD's suggested name `konteyCodey` is already taken by the source repository under the same account. Either use a separate repository for the record (recommended: it keeps commits that are only learning records out of the code history), or point konteyCodey at the source repository with a **folder** (for example `practice`). konteyCodey writes only inside that folder, plus `README.md` at the root only if it carries konteyCodey's marker comment (`<!-- konteycodey:portfolio -->`); an existing README without the marker is never touched, and the portfolio goes to `PORTFOLIO.md` instead.
 
 ## 1. What gets saved to GitHub
 
@@ -31,7 +33,8 @@ Local IndexedDB stays the working copy and the offline queue. GitHub is the perm
 Your new requirement (store notes and mistakes on GitHub) and PRD §11 (do not expose private notes unless selected) both hold if **the repository's visibility decides who sees them**:
 
 - **Private repo (recommended default):** everything is synced, notes included.
-- **Public repo:** on connect, konteyCodey asks once whether notes and mistakes should be synced. If you say no, `notes.md` is skipped; everything else is synced.
+- **Public repo:** the "Learning notes" option starts **off** and shows a warning; turn it on only if you want notes public. If it is off, `notes.md` is skipped; everything else is synced.
+- **Problem statements** (the platform's own text) are **not** published by default, because most platforms' terms do not allow republishing their content. An option on the GitHub page turns them on.
 - Tokens, settings that identify you and local-only fields are never committed.
 
 ## 2. Repository layout
@@ -100,7 +103,8 @@ Rules that keep commits meaningful:
 
 - **No-op detection.** Before committing, compute each file's Git blob SHA locally and compare it with the remote tree. Unchanged files are left out; if nothing changed, there is no commit.
 - **Coalescing.** Several edits to the same question while it waits in the queue (default 30 s window) become one commit with the most significant message.
-- **Analytics separately and sparingly.** Activity and stats files are regenerated once per sync run and committed only if their content changed.
+- **Analytics separately and sparingly.** Activity and stats files are regenerated at most as often as the Settings cadence allows (default: every 6 hours; options: every sync, daily, manual) and committed only if a JSON file changed. The README and heatmap SVGs ride along with such a commit but never cause one on their own, so a date change alone never produces a commit.
+- **Bookkeeping rides along.** `.konteycodey/index.json` and `schema.json` are written with question commits but never cause a commit by themselves.
 - **No padding.** konteyCodey never creates commits to raise counts: no empty commits, no timestamp-only updates, no backdated commits.
 
 ## 4. Sync engine
@@ -146,7 +150,7 @@ From GitHub's documentation (read 2026-12-08):
 
 - The commit's email must be connected to your GitHub account, or be your GitHub noreply address. Commits created through the API are authored as the signed-in user by default, and konteyCodey does not override the author.
 - It must be on the repository's **default branch** (or `gh-pages`). Choosing another branch in konteyCodey shows a warning: those commits will not count until merged.
-- Commits in a **fork** do not count. konteyCodey refuses a forked repository as the target.
+- Commits in a **fork** do not count. konteyCodey warns when the chosen repository is a fork (it still works as a record, but nothing will count).
 - It can take **up to 24 hours** to appear on the graph.
 - In a **private** repository, contributions appear to others only as anonymized counts, and only if you choose to share private contribution counts in your profile settings.
 
@@ -160,18 +164,18 @@ After each commit konteyCodey reads it back and records whether GitHub linked it
 | Contributions attributable to the repository | A | `commitContributionsByRepository` entry for this repo |
 | Total GitHub contributions | A | `contributionCalendar.totalContributions` for the selected year |
 | Private contributions you cannot see listed | A | `restrictedContributionsCount` (shown only if non-zero) |
-| Questions documented | B + local | questions whose `sync.state` is `synced` |
-| Solutions uploaded | B + local | solutions with a remote path |
+| Questions documented | B | distinct questions touched by konteyCodey commits to the connected repository |
+| Solutions uploaded | B | files added under `solutions/` by konteyCodey commits |
 | Files created / updated / removed | B | sums of `filesAdded` / `filesModified` / `filesRemoved` |
 | Daily / weekly / monthly / yearly contributions | A, and separately B | GitHub calendar days; commit log grouped by local date (ISO weeks, Monday start) |
 | Current / longest streak | A, B and C, each separately | consecutive local calendar days with ≥ 1 qualifying event; today without activity does not break a streak until the day ends |
 | Active coding hours | C | Σ `activeSeconds` ÷ 3600, labelled as an estimate |
 
-GraphQL details to confirm when Phase 3 is built (the API is documented but not yet exercised with a GitHub App token): whether a GitHub App user token can read `contributionsCollection`, and what it shows for private repositories. GitHub's schema notes that private contributions are included only with the `read:user` OAuth scope. Until that is confirmed, source A is labelled "public contributions" and source B still works fully. Contribution snapshots are refreshed at most every 6 hours, since GitHub itself can lag by up to 24.
+Not yet verified against a real token: what `contributionsCollection` returns for a fine-grained token or a GitHub App user token, in particular for private repositories (GitHub's schema notes private contributions are included only with the `read:user` OAuth scope). The dashboard therefore shows source A exactly as GitHub returns it for the token in use, with the fetch time, and never fills gaps from B or C. Source B works fully either way. Snapshots are refreshed at most every 6 hours (or on **Refresh contributions**), since GitHub itself can lag by up to 24.
 
 ### Contribution dashboard (Phase 4)
 
-- **Heatmap** with a source switch: *GitHub contributions* (A) · *konteyCodey commits* (B) · *Coding activity* (C: questions solved, active minutes or attempts). The legend always names the source.
+- **Heatmap** with a source switch: *Practice* (C: distinct questions worked on per day) · *konteyCodey commits* (B) · *GitHub contributions* (A). The description under the title always names the source and what it is not.
 - **Tiles:** total commits (B), GitHub contributions this year (A), questions documented, solutions uploaded, active coding hours (C), current and longest streak (with the source shown).
 - **Progress charts:** daily and monthly bars per source.
 - **Repository stats:** files created/updated/removed, commits by type (question / analytics / readme), last commit link.
@@ -189,3 +193,16 @@ contributionSnapshots:  id = "<login>:<year>" (PK), fetchedAt, totalContribution
 ```
 
 Both tables are included in backups from backup `formatVersion` 2.
+
+## 6. Implementation status (2026-12-08)
+
+| Part | Code | Verified how |
+|---|---|---|
+| Connect: optional host permission, fine-grained token or device flow (your own GitHub App's client ID), repository/branch/folder choice, push-permission check | `src/github/auth.ts`, `src/dashboard/pages/GitHubPage.tsx` | Unit tests for the device-flow states; the UI's permission step in E2E. Not run against github.com. |
+| Sync engine: Git Data API commits, blob-SHA no-op detection, fast-forward retry, empty-repository bootstrap, moves, removals, backoff | `src/github/engine.ts`, `client.ts` | Unit tests against an in-memory fake of the GitHub REST API (`tests/unit/fake-github.ts`). Not run against github.com. |
+| Commit messages, paths, rendered files | `commit-message.ts`, `paths.ts`, `render.ts` | Unit tests; blob SHA checked against `git hash-object`. |
+| Analytics files, heatmap SVGs, portfolio README | `repo-analytics.ts` | Unit tests. |
+| Contribution snapshot (GraphQL) | `contributions.ts` | Unit test with a recorded-shape response. Not run against github.com. |
+| Contribution dashboard, commit log | `GitHubPage.tsx`, `OverviewPage.tsx` | E2E for page rendering; numbers come only from the commit log and snapshots. |
+
+Retargeting: when the repository, branch or folder changes, every question is queued again for the new target and pending removals for the old one are dropped (`setSyncTarget`). Changing what is published (notes, statements) re-checks every synced question; only files that actually change are committed.

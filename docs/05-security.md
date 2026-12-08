@@ -4,7 +4,16 @@ Phase 0 deliverable 6.
 
 ## GitHub authentication (Phase 3)
 
-### Recommendation: a GitHub App using the device flow, no backend
+### What is implemented
+
+Two ways to sign in, both without a backend and without any client secret:
+
+1. **Fine-grained personal access token** (shown first in the UI): one repository, Contents read/write. Nothing to register; the token expires when you choose.
+2. **Device flow with your own GitHub App**: you register an App (Device Flow on, Contents read/write), install it on your record repository and paste its public client ID. Tokens expire after 8 hours and are renewed with the refresh token (no secret needed for device-flow tokens).
+
+konteyCodey ships no GitHub App of its own: a shared App would need an owner, and its client ID would be one more thing to trust. The comparison below is the original analysis.
+
+### Options considered
 
 | Option | Client secret needed | Repo access | Backend | Verdict |
 |---|---|---|---|---|
@@ -21,11 +30,10 @@ Facts behind this, from GitHub's docs (read 2026-12-08):
 
 ### Flow
 
-1. You click **Connect GitHub**. The extension asks Chrome for `https://github.com/*` and `https://api.github.com/*` as **optional** host permissions at that moment, so they are not requested at install.
-2. Extension → `POST https://github.com/login/device/code` with the public `client_id`.
-3. The dashboard shows the one-time code and opens `github.com/login/device`.
-4. The background worker polls `POST https://github.com/login/oauth/access_token`, respecting `interval` and `slow_down`.
-5. Tokens are stored (below). The dashboard lists repositories the App can reach; you pick one and a branch; **Test access** writes nothing and checks read access, then a dry-run tree build.
+1. On the GitHub page, **Allow GitHub access** asks Chrome for `https://api.github.com/*` and `https://github.com/*` as **optional** host permissions, so they are not requested at install.
+2. Token: the pasted token is checked with `GET /user`. Device flow: `POST https://github.com/login/device/code` with the public `client_id`; the dashboard shows the one-time code and a link to `github.com/login/device`, then polls `POST https://github.com/login/oauth/access_token`, respecting `interval` and `slow_down`.
+3. You pick a repository (or create one, if the token may), a branch and an optional folder. `GET /repos/{owner}/{repo}` checks that the token can push; nothing is written until you press **Connect and sync**.
+4. The token is stored (below) and the first sync runs.
 
 ### App permissions
 
@@ -39,21 +47,22 @@ The `client_id` is public and may live in the source. There is no client secret 
 
 | Token | Where | Why |
 |---|---|---|
-| Refresh token, access token, expiry | A `secrets` table in the extension's own IndexedDB | Content scripts run in the page's origin and cannot read it. `chrome.storage.local` is readable by content scripts, so tokens never go there. |
-| Access token cache | `chrome.storage.session` (memory only; default access level excludes content scripts) | Avoids repeated IndexedDB reads in the service worker |
+| Access token, refresh token, expiries | A `secrets` table in the extension's own IndexedDB | Content scripts run in the page's origin and cannot read it. `chrome.storage.local` is readable by content scripts, so tokens never go there (only non-secret preferences live there). |
 
 Tokens are not encrypted at rest. A key stored next to them would add nothing; anyone who can read your Chrome profile can read them. The protections that matter are scope (one repo, contents only) and expiry (8 h).
 
-**Disconnect** deletes the tokens locally and links to GitHub → Settings → Applications → Authorized GitHub Apps. Revoking a GitHub App token through the API needs the client secret, so the extension cannot do it without a server; this is stated in the UI.
+**Disconnect** deletes the token and connection settings locally, removes the optional GitHub host permissions, and links to the page where you revoke the token on GitHub (fine-grained tokens, or Authorized GitHub Apps). Revoking through the API needs the client secret, so the extension cannot do it without a server; the UI says so. Requests to GitHub are sent with `credentials: 'omit'`, so your github.com browser session is never used.
 
 ## Extension security
 
-- **Permissions**: `unlimitedStorage` + host permissions for exactly `learning.ccbp.in`, `leetcode.com`, `www.hackerrank.com`, `www.codechef.com`, `codeforces.com`. No `tabs`, no `<all_urls>`, no `cookies`, no `webRequest`. An E2E test asserts this and checks that the popup cannot see an unsupported site's title.
+- **Permissions**: `unlimitedStorage`, `storage` (non-secret preferences), `alarms` (sync and maintenance timers), host permissions for exactly `learning.ccbp.in`, `leetcode.com`, `www.hackerrank.com`, `www.codechef.com`, `codeforces.com`, and **optional** `api.github.com` / `github.com` requested only when you connect. No `tabs`, no `<all_urls>`, no `cookies`, no `webRequest`, no `scripting`. An E2E test asserts this, checks that content scripts match only those hosts, and checks that the popup cannot see an unsupported site's title.
 - **Manifest V3 CSP**: no remote code, no `eval`, no inline scripts.
-- **Messages (Phase 2)**: the background worker accepts captures only from its own content scripts (`sender.id`), only from supported hosts (`sender.url`), validates every payload with zod and caps sizes (e.g. code ≤ 1 MB).
-- **Rendering**: React text rendering only; no `dangerouslySetInnerHTML`. If a platform gives HTML descriptions, they are converted to text or sanitized (DOMPurify) before display. External links open only for `http(s)` URLs (blocks `javascript:` URLs from imported files).
+- **Messages**: the background worker accepts content messages only from its own content scripts (`sender.id`) in a tab on a supported `https` host (`sender.url`), and extension-page messages only from its own pages. Every payload is validated with zod and size-capped (code ≤ 1 MB). The captured page URL is taken from `sender.url`, not from the message.
+- **Rendering**: React text rendering only; no `dangerouslySetInnerHTML`. HTML descriptions from platform APIs are converted to plain text (`src/core/html.ts`, no DOM parsing). External links open only for `http(s)` URLs (blocks `javascript:` URLs from imported files). The in-page pill is built with DOM APIs in a closed shadow root.
+- **Exports**: CSV cells starting with `=`, `+`, `-`, `@`, tab or CR are prefixed with `'` so a spreadsheet never evaluates them. Markdown exports fence code with a fence longer than any backtick run in it.
 - **Captured code is never executed.**
-- **Content scripts (Phase 2)** read only the question and submission containers. They never read password fields, cookies, or the site's local storage, and never click, type or submit.
+- **Content scripts** measure time from input *events* (that input happened, never which keys) plus visibility and focus. Code is read only when you press **Save**, through the editor's public read API (Monaco, CodeMirror 5, Ace) in a small main-world bridge that answers a nonce-tagged request with the text. They never read password fields, cookies or the site's storage, and never click, type or submit.
+- **Platform APIs**: question details and imports use public endpoints with `credentials: 'omit'` (your platform login is never used): LeetCode GraphQL, HackerRank and CodeChef problem JSON, Codeforces `user.status`. Requests are made only when you open the capture form for a recognised question or press Import, and imports pause between requests.
 - **Assessments**: inactive on exam/assessment routes by default (see 01-feasibility.md, R2).
 - **Dependencies**: five runtime packages (`react`, `react-dom`, `dexie`, `dexie-react-hooks`, `zod`); versions pinned by `package-lock.json`.
 
@@ -61,5 +70,5 @@ Tokens are not encrypted at rest. A key stored next to them would add nothing; a
 
 - No analytics, no telemetry, no servers.
 - Data stays in this browser until you connect GitHub, and then goes only to the repository you choose.
-- Notes and mistakes are synced to your `konteyCodey` repo. In a private repo only you can read them. If the repo is public, konteyCodey asks once whether to sync notes at all (04-github.md §1). The portfolio README (Phase 7) includes only what you mark public.
+- Notes are synced to your record repository unless you turn that off; for a public repository the option starts off and warns (04-github.md §1). Problem statements are not published unless you turn that on. The portfolio README contains aggregate numbers and links to your question folders, not notes.
 - Export, import and delete-all are available in Settings. A backup file contains your private notes; treat it like a personal document.
