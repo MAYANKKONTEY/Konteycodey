@@ -9,7 +9,7 @@ konteyCodey is **one Chrome extension**. The dashboard is a page inside the exte
 ```mermaid
 flowchart LR
   subgraph Page["Platform tab (e.g. learning.ccbp.in)"]
-    CS["Content script<br/>platform adapter<br/>(Phase 2)"]
+    CS["Content scripts<br/>page tracker + editor bridge"]
   end
   subgraph Ext["Extension origin (chrome-extension://…)"]
     BG["Background service worker<br/>single writer · sync queue"]
@@ -23,71 +23,80 @@ flowchart LR
   BG --> DB
   POP <--> DB
   DASH <--> DB
-  BG -- "Phase 3: batched commits" --> GH
+  BG -- "batched commits (opt-in)" --> GH
 ```
 
 ### Why the pieces sit where they do
 
-- **Content scripts** run in the page's origin. They cannot open the extension's IndexedDB, so from Phase 2 they send zod-validated messages to the background worker, which is the only writer for captured data.
+- **Content scripts** run in the page's origin. They cannot open the extension's IndexedDB, so they send zod-validated messages to the background worker, which is the only writer for captured data.
 - **Popup and dashboard** share the extension origin, so they read IndexedDB directly. Dexie's live queries push changes between them (and across open tabs) as soon as a record is written.
 - **GitHub is a mirror, not the database.** Everything works offline and with GitHub disconnected. Sync failures leave local data untouched and queue a retry.
 
 ## Modules (PRD §13.2)
 
-| # | Module | Location | Phase | Status |
-|---|---|---|---|---|
-| 1 | Extension manager (manifest, lifecycle) | `wxt.config.ts`, `src/entrypoints/background.ts` | 1 | Done |
-| 2 | Platform detection | `src/platforms/registry.ts` | 1 | Done (URL level) |
-| 3 | Platform adapters | `src/platforms/<platform>/` | 2, 5 | Interface defined (`types.ts`) |
-| 4 | Question extraction | adapter `extractQuestion` | 2, 5 | — |
-| 5 | Submission detection | adapter `extractSubmission` | 2, 5 | — |
-| 6 | Code extraction | adapter + review step | 2, 5 | Manual paste works now |
-| 7 | Classification engine | `src/core/taxonomy.ts` (+ rules later) | 1 → 6 | Vocabulary + difficulty normalization done |
-| 8 | Time tracking | `src/tracking/` (planned) | 2 | Schema ready (`activitySessions`) |
-| 9 | Local storage | `src/db/` | 1 | Done |
-| 10 | GitHub authentication | `src/github/auth.ts` (planned) | 3 | Designed (05-security.md) |
-| 11 | GitHub sync | `src/github/sync.ts` (planned) | 3 | Designed (04-github.md), schema ready (`syncJobs`) |
-| 12 | Analytics engine | `src/analytics/` (planned, pure functions) | 4 | — |
-| 13 | Learning intelligence | `src/insights/` (planned) | 6 | — |
-| 14 | Dashboard | `src/dashboard/` | 1 → 4 | Questions, capture, detail, settings done |
-| 15 | Settings and privacy | `src/dashboard/pages/SettingsPage.tsx` | 1 | Theme, export, import, delete done |
+| # | Module | Location | Status |
+|---|---|---|---|
+| 1 | Extension manager (manifest, lifecycle) | `wxt.config.ts`, `src/entrypoints/background.ts` | Done |
+| 2 | Platform detection | `src/platforms/registry.ts`, `src/platforms/<platform>/` | Done at URL level for LeetCode, HackerRank, CodeChef, Codeforces. NextWave: host only (question URL shape unverified) |
+| 3 | Question metadata | `src/platforms/metadata.ts`, `src/platforms/api/` | Done via public endpoints (LeetCode, HackerRank, CodeChef). No in-page DOM extraction |
+| 4 | Submission detection | `PlatformAdapter.extractSubmission` (interface only) | **Not built**: needs verified page structure. History import covers Codeforces (all) and LeetCode (last 20 accepted) |
+| 5 | Code extraction | `src/content/editor-reader.ts` + MAIN-world bridge | Done for Monaco / CodeMirror 5 / Ace public APIs, on request, read-only; always shown for review before saving |
+| 6 | Classification engine | `src/core/taxonomy.ts` | Done: vocabulary, aliases, difficulty normalization, suggestions marked `suggested` |
+| 7 | Time tracking | `src/core/tracker.ts`, `src/content/page-tracker.ts`, `src/db/sessions.ts` | Done |
+| 8 | Local storage | `src/db/` | Done |
+| 9 | GitHub authentication | `src/github/auth.ts` | Done: fine-grained token, or device flow with your own GitHub App |
+| 10 | GitHub sync | `src/github/engine.ts`, `src/background/sync-runner.ts` | Done; tested against an in-memory GitHub fake, not yet against github.com |
+| 11 | Analytics engine | `src/core/analytics.ts`, `src/core/heatmap.ts`, `src/github/repo-analytics.ts` | Done (pure functions) |
+| 12 | Learning intelligence | `src/core/insights.ts` | Done, rule-based; optional AI not built |
+| 13 | Dashboard | `src/dashboard/` | Done: overview, questions, capture, detail, breakdowns, activity, analytics, GitHub, import, settings |
+| 14 | Settings and privacy | `src/dashboard/pages/SettingsPage.tsx` | Done: tracking, defaults, sync, export, import, delete |
 
-Rule: platform-specific code lives only under `src/platforms/`. `core`, `db`, `dashboard` and (later) `analytics` know nothing about any website.
+Rule: platform-specific code lives only under `src/platforms/` and `src/import/`. `core`, `db` and `dashboard` know nothing about any website.
 
 ## Source folder structure
 
 ```text
-konteycodey-extension/
-├── wxt.config.ts            # manifest: permissions, host permissions
+Konteycodey/
+├── wxt.config.ts            # manifest: permissions, host permissions, optional GitHub hosts
 ├── docs/                    # these documents + screenshots
 ├── public/icon/             # toolbar/store icons (from the cat logo)
 ├── src/
 │   ├── entrypoints/         # what Chrome loads
-│   │   ├── background.ts
-│   │   ├── popup/           # index.html + main.tsx
-│   │   └── dashboard/       # index.html + main.tsx (→ dashboard.html)
+│   │   ├── background.ts            # message router, alarms, sync scheduling
+│   │   ├── tracker.content.ts       # page detection + time tracking (isolated world)
+│   │   ├── editor-bridge.content.ts # reads editor text on request (main world, read-only)
+│   │   ├── popup/                   # index.html + main.tsx
+│   │   └── dashboard/               # index.html + main.tsx (→ dashboard.html)
+│   ├── background/          # content-script handlers, GitHub sync runner
+│   ├── content/             # page tracker, editor reader, on-page pill
 │   ├── core/                # pure domain logic, no browser APIs
 │   │   ├── model.ts         # zod schemas = record types
 │   │   ├── taxonomy.ts      # subjects, topics, languages, difficulty, statuses
 │   │   ├── identity.ts      # IDs, title normalization, dedupe keys
 │   │   ├── draft.ts         # manual-capture validation → records
 │   │   ├── search.ts        # search, filters, sorting, paging
-│   │   └── format.ts        # UTC ↔ local display helpers
+│   │   ├── tracker.ts       # active-time state machine (visibility, inactivity)
+│   │   ├── analytics.ts heatmap.ts history.ts insights.ts
+│   │   ├── export.ts        # CSV (formula-injection guard), Markdown
+│   │   ├── html.ts          # statement sanitizer
+│   │   ├── messages.ts settings.ts format.ts
 │   ├── platforms/           # everything site-specific
-│   │   ├── types.ts         # PlatformDefinition + PlatformAdapter contracts
-│   │   ├── registry.ts      # detectFromUrl()
-│   │   ├── tab-title.ts
+│   │   ├── types.ts registry.ts hosts.ts url-utils.ts page-key.ts tab-title.ts
+│   │   ├── metadata.ts      # public metadata lookups (LeetCode GraphQL, Codeforces API)
+│   │   ├── api/             # thin fetch wrappers for those public APIs
 │   │   └── nextwave/ leetcode/ hackerrank/ codechef/ codeforces/
-│   ├── db/                  # IndexedDB (Dexie): schema, repository, backup
+│   ├── import/              # history import (Codeforces, LeetCode public APIs)
+│   ├── github/              # auth, REST/GraphQL client, sync engine, paths, renderers,
+│   │                        # commit messages, contribution snapshot, repo analytics
+│   ├── db/                  # IndexedDB (Dexie): schema, repository, drafts, sessions, backup
 │   ├── dashboard/           # dashboard app: App, Sidebar, pages/
 │   ├── popup/               # popup app
-│   └── ui/                  # design tokens, components, router, theme
+│   └── ui/                  # design tokens, components, charts, router, theme, hooks
 └── tests/
     ├── unit/                # Vitest + fake-indexeddb
+    ├── fixtures/            # recorded public-API responses used by tests
     └── e2e/                 # Playwright, loads the built extension in Chromium
 ```
-
-Planned additions: `src/entrypoints/<platform>.content.ts`, `src/tracking/`, `src/github/`, `src/analytics/`, `src/insights/`, `tests/fixtures/<platform>/*.html`.
 
 ## Decision log
 
@@ -96,11 +105,11 @@ Planned additions: `src/entrypoints/<platform>.content.ts`, `src/tracking/`, `sr
 | D1 | **WXT** (Vite-based extension framework) + React 19 + TypeScript + Tailwind v4 | CRXJS plugin; hand-written multi-build Vite config | MV3 content scripts must be single-file bundles and the manifest must match the entrypoints. WXT handles both, keeps Vite (PRD stack) and ships a Vitest plugin. Cost: one framework dependency with a fast release cycle; versions are pinned in `package-lock.json`. |
 | D2 | Dashboard as an **extension page** | Separate hosted web app | Same IndexedDB as the popup, works offline, no hosting, no auth. A hosted public portfolio can come from the GitHub README (Phase 7). |
 | D3 | **Dexie** over raw IndexedDB | idb, localForage | Typed tables, compound/multi-entry indexes, transactions, versioned migrations and cross-tab live queries in a small library. |
-| D4 | **Zod schemas as the source of truth** | Hand-written types + validators | The same schema validates backup imports now and content-script messages in Phase 2. |
+| D4 | **Zod schemas as the source of truth** | Hand-written types + validators | The same schema validates backup imports and content-script messages. |
 | D5 | **Append-only solutions** | Editable code field | Guarantees the original submission is never modified (PRD §5.1). Edits become `revision` records. |
 | D6 | **Provenance per field** (`extracted / derived / suggested / manual`) | One global "auto/manual" flag | PRD §4.1. Lets analytics and the UI show how much to trust each value. |
 | D7 | **Unique dedupe key**, enforced by a unique index | App-level checks only | The database itself refuses a second record for the same question, even with two tabs racing. |
-| D8 | Host permissions for the five platforms only; **no `tabs` permission** | `activeTab`, `<all_urls>` | The popup can read the URL and title of supported sites only. Other sites stay invisible (verified by an E2E test). The same hosts are needed for Phase 2 content scripts anyway. |
+| D8 | Host permissions for the five platforms only; **no `tabs` permission** | `activeTab`, `<all_urls>` | The popup can read the URL and title of supported sites only. Other sites stay invisible (verified by an E2E test). The same hosts are needed by the content scripts. |
 | D9 | **GitHub App + device flow**, no backend | OAuth web flow + token-exchange server; personal access token | See 05-security.md. No client secret is needed, tokens are limited to the repos you pick, and there is nothing to host. |
 | D10 | Theme preference in `localStorage`; everything else in IndexedDB | All in IndexedDB | Synchronous read avoids a wrong-theme flash on first paint. |
 | D11 | In-memory search | IndexedDB full-text index | Personal libraries are small; a scan is simpler and fast enough. Revisit above ~20k questions. |

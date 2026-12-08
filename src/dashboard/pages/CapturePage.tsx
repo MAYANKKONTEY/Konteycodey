@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { blankDraft, draftFromQuestion, validateDraft, type FieldErrors, type QuestionDraftInput } from '../../core/draft';
-import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../core/format';
+import { formatDuration, fromDateTimeLocalValue, toDateTimeLocalValue } from '../../core/format';
 import { PLATFORM_IDS, type PlatformId, type Provenance, type Question, type TrackedField } from '../../core/model';
 import {
   DIFFICULTY_LABELS,
+  guessLanguage,
   LANGUAGES,
   normalizeDifficulty,
   NORMALIZED_DIFFICULTIES,
@@ -14,11 +15,18 @@ import {
   SUBMISSION_STATUSES,
   topicsForSubject,
 } from '../../core/taxonomy';
+import { loadSettings } from '../../core/settings';
+import { deleteDraft, getDraft } from '../../db/drafts';
 import { createQuestion, DuplicateQuestionError, findDuplicate, getQuestion, updateQuestion } from '../../db/questions';
+import { trackedSecondsForPage } from '../../db/sessions';
+import type { ExtractedQuestion } from '../../platforms/types';
+import { fetchMetadata, suggestClassification, supportsMetadata } from '../../platforms/metadata';
+import { pageKeyFor } from '../../platforms/page-key';
 import { detectFromUrl, PLATFORM_NAMES } from '../../platforms/registry';
 import { suggestTitleFromTab } from '../../platforms/tab-title';
 import { Button, Card, Field, Input, SectionTitle, Select, TagInput, Textarea } from '../../ui/components';
 import { href, navigate } from '../../ui/router';
+import { requestSync } from '../../ui/sync';
 
 const CUSTOM_SUBJECT = '__custom__';
 
@@ -66,8 +74,58 @@ function initialDraft(params: URLSearchParams): QuestionDraftInput {
   return { ...d, provenance };
 }
 
+/** Fills only fields that are still empty (or merely guessed from the tab title) with the platform's own data. */
+function applyMetadata(f: QuestionDraftInput, m: ExtractedQuestion): { next: QuestionDraftInput; filled: string[] } {
+  const next: QuestionDraftInput = { ...f, provenance: { ...f.provenance } };
+  const prov = next.provenance!;
+  const filled: string[] = [];
+  if (m.title && (!f.title.trim() || prov.title === 'derived')) {
+    next.title = m.title;
+    prov.title = 'extracted';
+    filled.push('title');
+  }
+  if (m.platformQuestionId && !f.platformQuestionId?.trim()) {
+    next.platformQuestionId = m.platformQuestionId;
+    prov.platformQuestionId = 'extracted';
+    filled.push('question ID');
+  }
+  if (m.description && !f.description?.trim()) {
+    next.description = m.description;
+    prov.description = 'extracted';
+    filled.push('description');
+  }
+  if (m.platformDifficulty && !f.platformDifficulty?.trim()) {
+    next.platformDifficulty = m.platformDifficulty;
+    if (prov.difficulty !== 'manual') {
+      next.difficulty = normalizeDifficulty(m.platformDifficulty);
+      prov.difficulty = 'extracted';
+    }
+    filled.push('difficulty');
+  }
+  if (m.tags.length && f.topics.length === 0) {
+    next.topics = m.tags;
+    prov.topics = 'extracted';
+    filled.push('topics');
+  }
+  if (!f.subject) {
+    const s = suggestClassification(f.platformId, m).subject;
+    if (s) {
+      next.subject = s;
+      prov.subject = 'suggested';
+      filled.push('subject (suggested)');
+    }
+  }
+  return { next, filled };
+}
+
 export function CapturePage({ params, editId }: { params: URLSearchParams; editId?: string }) {
-  const [form, setForm] = useState<QuestionDraftInput | null>(() => (editId ? null : initialDraft(params)));
+  const draftId = editId ? null : params.get('draft');
+  const [form, setForm] = useState<QuestionDraftInput | null>(() => (editId || draftId ? null : initialDraft(params)));
+  const [notice, setNotice] = useState<string | null>(null);
+  const [tracked, setTracked] = useState<number | null>(null);
+  const metadataFor = useRef<string | null>(null);
+  const latestForm = useRef(form);
+  latestForm.current = form;
   const [existing, setExisting] = useState<Question | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [duplicate, setDuplicate] = useState<Pick<Question, 'id' | 'title'> | null>(null);
@@ -85,6 +143,64 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
       setCustomSubject(!SUBJECTS.some((s) => s.id === q.subject));
     });
   }, [editId]);
+
+  // New question: page draft (from the in-page Save button) and the user's defaults.
+  useEffect(() => {
+    if (editId) return;
+    let cancelled = false;
+    void (async () => {
+      const [settings, draft] = await Promise.all([loadSettings(), draftId ? getDraft(draftId) : Promise.resolve(undefined)]);
+      if (cancelled) return;
+      if (draftId && !draft) setNotice('That page capture has expired. Fill in the question below.');
+      const fromDraft = draft ? initialDraft(new URLSearchParams({ url: draft.url ?? '', title: draft.title ?? '' })) : null;
+      setForm((f) => {
+        const base = f ?? fromDraft ?? initialDraft(params);
+        const next = { ...base };
+        if (draft?.code) {
+          next.code = draft.code;
+          next.language = guessLanguage(draft.language) ?? next.language;
+        }
+        if (!next.language && settings.defaultLanguage) next.language = settings.defaultLanguage;
+        if (!next.subject && settings.defaultSubject) next.subject = settings.defaultSubject;
+        return next;
+      });
+      if (draft?.code) setNotice(`Code read from the page's ${draft.editor ?? 'editor'} (read-only, nothing was submitted). Check it before saving.`);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [editId, draftId]);
+
+  // Platform metadata from public endpoints; fills only empty fields.
+  const formUrl = form?.url ?? '';
+  useEffect(() => {
+    if (editId || !formUrl) return;
+    const detection = detectFromUrl(formUrl);
+    if (!detection || !supportsMetadata(detection) || metadataFor.current === detection.canonicalUrl) return;
+    const handle = setTimeout(() => {
+      metadataFor.current = detection.canonicalUrl;
+      void fetchMetadata(detection, formUrl, (i, init) => fetch(i, init))
+        .then((m) => {
+          if (!m || !latestForm.current) return;
+          const { filled } = applyMetadata(latestForm.current, m);
+          setForm((f) => (f ? applyMetadata(f, m).next : f));
+          setNotice(
+            (filled.length ? `Filled ${filled.join(', ')} from ${m.source}.` : `Checked ${m.source}; nothing to fill.`) +
+              (m.locked ? ' The platform marks this question as premium.' : ''),
+          );
+        })
+        .catch(() => setNotice(`Could not reach ${PLATFORM_NAMES[detection.platformId]} for question details. Fill them in by hand.`));
+    }, 400);
+    return () => clearTimeout(handle);
+  }, [formUrl, editId]);
+
+  // Time the tracker recorded on this question page before it was saved.
+  useEffect(() => {
+    if (editId) return;
+    const detection = detectFromUrl(formUrl);
+    if (!detection || detection.platformId === 'other') return setTracked(null);
+    void trackedSecondsForPage(pageKeyFor(detection)).then((s) => setTracked(s > 0 ? s : null));
+  }, [formUrl, editId]);
 
   // Live duplicate check on identity fields.
   const identity = form && [form.url, form.platformId, form.platformLabel, form.platformQuestionId, form.title].join('\u0000');
@@ -180,6 +296,8 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
     setSaving(true);
     try {
       const saved = editId ? await updateQuestion(editId, result.draft) : await createQuestion(result.draft);
+      if (draftId) await deleteDraft(draftId);
+      void requestSync('change');
       navigate(href(`/q/${saved.id}`, { saved: isEdit ? 'updated' : 'created' }));
     } catch (err) {
       if (err instanceof DuplicateQuestionError) setDuplicate(err.existing);
@@ -223,6 +341,11 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
           <a href={href(`/q/${duplicate.id}`)} className="shrink-0 font-medium text-accent hover:underline">
             Open it →
           </a>
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="rounded-lg border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm text-text">
+          {notice}
         </div>
       )}
       {saveError && (
@@ -352,7 +475,11 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
             onChange={(e) => set('attemptCount', e.target.value === '' ? null : Number(e.target.value))} />
         </Field>
         <Field label="Time spent (minutes)" htmlFor="f-minutes" error={err('activeMinutes')} provenance={prov.activeSeconds}
-          hint="Your estimate. Automatic tracking arrives with platform integration.">
+          hint={
+            tracked && form.activeMinutes == null
+              ? `The tracker recorded ${formatDuration(tracked)} of active time on this page. Leave empty to use it.`
+              : 'Leave empty to use tracked time; a value you enter is kept as your own estimate.'
+          }>
           <Input id="f-minutes" type="number" min={0} step={1} value={form.activeMinutes ?? ''} aria-invalid={invalid('activeMinutes')}
             onChange={(e) => set('activeMinutes', e.target.value === '' ? null : Number(e.target.value))} />
         </Field>

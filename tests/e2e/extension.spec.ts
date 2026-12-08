@@ -12,9 +12,16 @@ test('manifest requests only the minimum permissions', async ({ context, extensi
   await page.goto(`chrome-extension://${extensionId}/manifest.json`);
   const manifest = JSON.parse(await page.locator('body').innerText());
   expect(manifest.manifest_version).toBe(3);
-  expect(manifest.permissions).toEqual(['unlimitedStorage']);
+  expect(manifest.permissions.sort()).toEqual(['alarms', 'storage', 'unlimitedStorage']);
   expect(manifest.host_permissions).not.toContain('<all_urls>');
   expect(manifest.host_permissions.every((h: string) => h.startsWith('https://'))).toBe(true);
+  // GitHub access is optional: requested only when the user connects.
+  expect(manifest.host_permissions.some((h: string) => h.includes('github'))).toBe(false);
+  expect(manifest.optional_host_permissions).toEqual(['https://api.github.com/*', 'https://github.com/*']);
+  // Content scripts run only on the supported platforms.
+  for (const cs of manifest.content_scripts) {
+    expect(cs.matches.every((m: string) => manifest.host_permissions.includes(m))).toBe(true);
+  }
 });
 
 test('first run shows an empty library', async ({ dashboard }) => {
@@ -144,10 +151,13 @@ test('backup export → delete everything → import restores the library', asyn
   await expect(page.getByText('1 already existed and were left unchanged.')).toBeVisible();
 });
 
-test('popup detects a supported platform and pre-fills capture', async ({ context, extensionId }) => {
-  // Serve a stand-in LeetCode page so the test never touches the real site.
+test('popup detects a supported platform, talks to the page tracker and pre-fills capture', async ({ context, extensionId }) => {
+  // Serve a stand-in LeetCode page and its public GraphQL so the test never touches the real site.
+  const graphql = readFileSync('tests/fixtures/leetcode-question-two-sum.json', 'utf8');
   await context.route('https://leetcode.com/**', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Two Sum - LeetCode</title><h1>fixture</h1>' }),
+    route.request().url().startsWith('https://leetcode.com/graphql')
+      ? route.fulfill({ contentType: 'application/json', body: graphql })
+      : route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Two Sum - LeetCode</title><h1>fixture</h1>' }),
   );
   const site = await context.newPage();
   await site.goto('https://leetcode.com/problems/two-sum/description/');
@@ -161,14 +171,22 @@ test('popup detects a supported platform and pre-fills capture', async ({ contex
   await expect(popup.getByText('Current platform')).toBeVisible();
   await expect(popup.getByText('LeetCode')).toBeVisible();
   await expect(popup.getByText('two-sum')).toBeVisible();
-  await popup.setViewportSize({ width: 340, height: 420 });
+  // The content script answers: the timer row shows a state instead of "not available".
+  await expect(popup.getByRole('button', { name: /^(Stop|Start timer)$/ })).toBeVisible();
+  await expect(popup.getByText('Timer not available')).toHaveCount(0);
+  await popup.setViewportSize({ width: 340, height: 520 });
   await shot(popup, '06-popup');
 
-  const [capture] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Capture this question' }).click()]);
+  const [capture] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Save this question' }).click()]);
   await capture.waitForLoadState();
+  // Opened from a page draft (the content script captured URL and title), then filled from the public question API.
+  await expect(capture).toHaveURL(/#\/capture\?draft=/);
   await expect(capture.getByLabel('Title')).toHaveValue('Two Sum');
   await expect(capture.getByLabel('Platform question ID')).toHaveValue('two-sum');
-  await expect(capture.getByText('auto-filled').first()).toBeVisible();
+  await expect(capture.getByText(/^Filled .* from LeetCode/)).toBeVisible();
+  await expect(capture.getByLabel('Platform difficulty')).toHaveValue('Easy');
+  await expect(capture.getByLabel('Normalized difficulty')).toHaveValue('easy');
+  await expect(capture.getByText('from platform').first()).toBeVisible();
 });
 
 test('popup on an unsupported site cannot see the page', async ({ context, extensionId }) => {
@@ -181,4 +199,78 @@ test('popup on an unsupported site cannot see the page', async ({ context, exten
   await popup.reload();
   await expect(popup.getByText('not a supported platform')).toBeVisible();
   await expect(popup.getByText('Secret page')).toHaveCount(0);
+});
+
+test('dashboard pages show real data only, with chart and table views', async ({ dashboard }) => {
+  const page = await dashboard('#/overview');
+  await expect(page.getByRole('heading', { name: 'Nothing tracked yet' })).toBeVisible();
+
+  await page.goto(page.url().split('#')[0] + '#/capture');
+  await page.getByLabel('Title').fill('Binary Search');
+  await page.getByLabel('Platform', { exact: true }).selectOption('nextwave');
+  await page.getByLabel('Subject').selectOption('dsa');
+  await page.getByLabel('Topics').fill('Binary Search');
+  await page.getByLabel('Topics').press('Enter');
+  await page.getByLabel('Submission status').selectOption('accepted');
+  await page.getByRole('button', { name: 'Now' }).click();
+  await page.getByLabel('Revision status').selectOption('needs_revision');
+  await page.getByRole('button', { name: 'Save question' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Binary Search', level: 1 })).toBeVisible();
+
+  // Revision card: due today, rate a review.
+  await expect(page.getByText('Next review today')).toBeVisible();
+  await page.getByRole('button', { name: 'Good' }).click();
+  await expect(page.getByText('1 review so far')).toBeVisible();
+  await expect(page.getByText('Reviewed (good)')).toBeVisible();
+
+  await page.goto(page.url().split('#')[0] + '#/overview');
+  await expect(page.getByText('Solved', { exact: true })).toBeVisible();
+  const calendar = page.getByRole('group', { name: /Practice calendar\. 1 active day/ });
+  await expect(calendar).toBeVisible();
+  await page.getByRole('radio', { name: 'konteyCodey commits' }).click();
+  await expect(page.getByText('GitHub is not connected.')).toBeVisible();
+  await page.getByRole('radio', { name: 'Practice' }).click();
+  await calendar.focus(); // keyboard reading shows the tooltip for today
+  await shot(page, '07-overview');
+  await page.getByRole('button', { name: 'Show table' }).first().click();
+  await expect(page.getByRole('columnheader', { name: 'Questions practised' })).toBeVisible();
+
+  await page.goto(page.url().split('#')[0] + '#/platforms');
+  await expect(page.getByRole('heading', { name: 'Platforms', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'NextWave' }).first()).toBeVisible();
+  await page.getByRole('radio', { name: 'Success rate' }).click();
+  await expect(page.getByText('100%').first()).toBeVisible();
+
+  await page.goto(page.url().split('#')[0] + '#/activity');
+  await expect(page.getByRole('group', { name: /Solved per day/ })).toBeVisible();
+  await page.getByRole('radio', { name: 'Monthly' }).click();
+  await expect(page.getByRole('group', { name: /Solved per month\. 12 periods, 1 in total/ })).toBeVisible();
+  await shot(page, '08-activity');
+
+  await page.goto(page.url().split('#')[0] + '#/analytics');
+  await expect(page.getByRole('heading', { name: 'Revision queue' })).toBeVisible();
+  await expect(page.getByText('No weak topics detected')).toBeVisible();
+
+  await page.goto(page.url().split('#')[0] + '#/github');
+  await expect(page.getByRole('button', { name: 'Allow GitHub access' })).toBeVisible();
+  await shot(page, '09-github-connect');
+
+  await page.goto(page.url().split('#')[0] + '#/import');
+  await expect(page.getByRole('heading', { name: 'Codeforces' })).toBeVisible();
+});
+
+test('multi-select exports CSV without formula injection', async ({ dashboard }) => {
+  const page = await dashboard('#/capture');
+  await page.getByLabel('Title').fill('=cmd|calc');
+  await page.getByLabel('Subject').selectOption('dsa');
+  await page.getByRole('button', { name: 'Save question' }).first().click();
+  await expect(page.getByRole('heading', { name: '=cmd|calc', level: 1 })).toBeVisible();
+
+  await page.goto(page.url().split('#')[0] + '#/questions');
+  await page.getByLabel('Select =cmd|calc').check();
+  await expect(page.getByText('1 selected')).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  const csv = readFileSync(await (await downloadPromise).path(), 'utf8');
+  expect(csv.split('\r\n')[1]!.startsWith("'=cmd|calc,")).toBe(true);
 });

@@ -1,12 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type ReactNode } from 'react';
-import { dedupeKey } from '../core/identity';
-import { isSameLocalDay } from '../core/format';
+import { formatLocalDateTime, isSameLocalDay } from '../core/format';
+import { todayKey } from '../core/heatmap';
+import { revisionQueue } from '../core/insights';
+import type { TabMessage, TrackerStatus } from '../core/messages';
+import { clock } from '../core/tracker';
 import { db } from '../db/database';
+import { pageKeyFor } from '../platforms/page-key';
 import { detectFromUrl, PLATFORM_NAMES, type Detection } from '../platforms/registry';
 import { Badge, Button, Logo } from '../ui/components';
+import { requestSync } from '../ui/sync';
+import { useGithub } from '../ui/useGithub';
 
 interface ActiveTab {
+  id: number | null;
   url: string | null;
   title: string | null;
 }
@@ -18,7 +25,7 @@ interface ActiveTab {
  */
 async function readActiveTab(): Promise<ActiveTab> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  return { url: tab?.url ?? null, title: tab?.title ?? null };
+  return { id: tab?.id ?? null, url: tab?.url ?? null, title: tab?.title ?? null };
 }
 
 function openDashboard(hash: string) {
@@ -26,41 +33,90 @@ function openDashboard(hash: string) {
   window.close();
 }
 
+/** Talks to the content script in the tab; null when it is not there (e.g. the page was open before install). */
+async function toTab<T>(tabId: number | null, msg: TabMessage): Promise<T | null> {
+  if (tabId === null) return null;
+  try {
+    return ((await browser.tabs.sendMessage(tabId, msg)) as T | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const PAUSE_TEXT: Record<string, string> = {
+  hidden: 'paused — tab hidden',
+  unfocused: 'paused — window not focused',
+  inactive: 'paused — no recent input',
+  stopped: 'stopped',
+};
+
 export function Popup() {
   const [tab, setTab] = useState<ActiveTab | null>(null);
+  const [tracker, setTracker] = useState<TrackerStatus | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const gh = useGithub();
+
   useEffect(() => {
-    void readActiveTab().then(setTab, () => setTab({ url: null, title: null }));
+    void readActiveTab().then(setTab, () => setTab({ id: null, url: null, title: null }));
   }, []);
+
+  useEffect(() => {
+    if (!tab?.id) return;
+    let alive = true;
+    const poll = () => void toTab<TrackerStatus>(tab.id, { type: 'tracker.get' }).then((s) => alive && setTracker(s));
+    poll();
+    const t = setInterval(poll, 1000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [tab?.id]);
 
   const detection: Detection | null = tab ? detectFromUrl(tab.url) : null;
   const supported = detection && detection.platformId !== 'other' ? detection : null;
 
   const existing = useLiveQuery(async () => {
     if (!supported) return null;
-    const key = dedupeKey({
-      platformId: supported.platformId,
-      platformQuestionId: supported.platformQuestionId,
-      canonicalUrl: supported.canonicalUrl,
-      title: '',
-    });
-    return (await db.questions.where('dedupeKey').equals(key).first()) ?? null;
+    return (await db.questions.where('dedupeKey').equals(pageKeyFor(supported)).first()) ?? null;
   }, [supported?.canonicalUrl, supported?.platformQuestionId]);
 
   const today = useLiveQuery(async () => {
     const now = new Date();
-    const all = await db.questions.toArray();
+    const [all, reviews] = await Promise.all([db.questions.toArray(), db.reviews.toArray()]);
+    const t = todayKey();
     return {
       saved: all.filter((q) => isSameLocalDay(q.createdAt, now)).length,
       solved: all.filter((q) => q.status === 'accepted' && isSameLocalDay(q.solvedAt, now)).length,
-      total: all.length,
+      due: revisionQueue(all, reviews, t).filter((p) => p.due <= t).length,
     };
   }, []);
 
-  function capture() {
+  async function capture() {
+    // Preferred: the page script reads the editor (read-only) and the background opens the form.
+    const res = await toTab<{ draftId: string | null }>(tab?.id ?? null, { type: 'capture.request' });
+    if (res?.draftId) return window.close();
     const params = new URLSearchParams();
     if (tab?.url) params.set('url', tab.url);
     if (tab?.title) params.set('title', tab.title);
     openDashboard(`#/capture?${params.toString()}`);
+  }
+
+  async function startStop() {
+    const next = await toTab<TrackerStatus>(tab?.id ?? null, { type: tracker?.tracking ? 'tracker.stop' : 'tracker.start' });
+    if (next) setTracker(next);
+    else setMessage('Reload the page so konteyCodey can track it.');
+  }
+
+  async function syncNow() {
+    setMessage('Syncing…');
+    const r = (await requestSync('manual')) as { state?: string; error?: string; report?: { commits: unknown[] } } | null;
+    setMessage(
+      r?.state === 'done'
+        ? r.report?.commits.length
+          ? `Synced: ${r.report.commits.length} commit${r.report.commits.length === 1 ? '' : 's'}.`
+          : 'Already up to date.'
+        : (r?.error ?? 'Sync did not run.'),
+    );
   }
 
   return (
@@ -73,7 +129,7 @@ export function Popup() {
             <div className="text-[11px] text-subtle">Solve. Track. Learn. Prove.</div>
           </div>
         </div>
-        <Button size="sm" variant="ghost" onClick={() => openDashboard('#/questions')}>
+        <Button size="sm" variant="ghost" onClick={() => openDashboard('#/overview')}>
           Dashboard ↗
         </Button>
       </header>
@@ -89,20 +145,45 @@ export function Popup() {
             </div>
             {supported.isQuestionPage ? (
               <div className="text-xs text-muted">
-                Question detected from URL: <span className="font-mono text-text">{supported.platformQuestionId}</span>
+                Question: <span className="font-mono text-text">{supported.platformQuestionId}</span>
               </div>
-            ) : supported.platformId === 'nextwave' ? (
-              <div className="text-xs text-muted">Question pages on NextWave are recognised from Phase 2. You can still capture this page.</div>
             ) : (
-              <div className="text-xs text-muted">This page is not a question page.</div>
+              <div className="text-xs text-muted">
+                {supported.platformId === 'nextwave'
+                  ? 'konteyCodey does not yet recognise NextWave question pages automatically. Start the timer yourself when you work on a question.'
+                  : 'This page is not a question page.'}
+              </div>
             )}
+
+            <div className="flex items-center justify-between rounded-md bg-surface-2 px-2.5 py-2" aria-live="polite">
+              <div>
+                <div className="font-mono text-lg tabular-nums">{tracker ? clock(tracker.activeSeconds) : '—:—'}</div>
+                <div className="text-[11px] text-muted">
+                  {!tracker
+                    ? 'Timer not available on this tab — reload the page.'
+                    : tracker.blockedReason
+                      ? tracker.blockedReason
+                      : tracker.tracking
+                        ? tracker.isActive
+                          ? `active · ${tracker.trigger === 'manual' ? 'started by you' : 'automatic'}`
+                          : (PAUSE_TEXT[tracker.pausedReason ?? ''] ?? 'paused')
+                        : 'not tracking'}
+                </div>
+              </div>
+              {tracker && !tracker.blockedReason?.toLowerCase().includes('assessment') && (
+                <Button size="sm" onClick={startStop}>
+                  {tracker.tracking ? 'Stop' : 'Start timer'}
+                </Button>
+              )}
+            </div>
+
             {existing ? (
               <Button variant="secondary" onClick={() => openDashboard(`#/q/${existing.id}`)}>
                 Already saved · Open “{existing.title.length > 28 ? existing.title.slice(0, 27) + '…' : existing.title}”
               </Button>
             ) : (
               <Button variant="primary" onClick={capture}>
-                Capture this question
+                Save this question
               </Button>
             )}
           </div>
@@ -119,23 +200,62 @@ export function Popup() {
       <section className="grid grid-cols-3 gap-2" aria-label="Today">
         <Mini label="Saved today" value={today?.saved} />
         <Mini label="Solved today" value={today?.solved} />
-        <Mini label="Library" value={today?.total} />
+        <Mini label="Due to revise" value={today?.due} onClick={() => openDashboard('#/analytics')} />
       </section>
 
       <section className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface text-xs">
-        <Row label="Active timer" value="Arrives in Phase 2" />
-        <Row label="GitHub" value="Not connected (Phase 3)" />
+        <Row
+          label="GitHub"
+          value={
+            !gh ? (
+              '…'
+            ) : !gh.config ? (
+              <button type="button" className="text-accent hover:underline" onClick={() => openDashboard('#/github')}>
+                Connect
+              </button>
+            ) : gh.status.needsReconnect ? (
+              <span className="text-danger">Reconnect needed</span>
+            ) : (
+              <span>
+                {gh.pending ? `${gh.pending} waiting` : 'Up to date'}
+                {gh.status.lastSuccessAt && <span className="text-subtle"> · {formatLocalDateTime(gh.status.lastSuccessAt)}</span>}
+              </span>
+            )
+          }
+        />
+        {gh?.config && !gh.status.needsReconnect && (
+          <div className="flex items-center justify-between gap-3 px-3 py-2">
+            <span className="truncate text-muted">
+              {gh.config.owner}/{gh.config.repo}
+            </span>
+            <Button size="sm" variant="ghost" onClick={syncNow}>
+              Sync now
+            </Button>
+          </div>
+        )}
       </section>
+      {message && (
+        <p role="status" className="text-xs text-muted">
+          {message}
+        </p>
+      )}
     </div>
   );
 }
 
-function Mini({ label, value }: { label: string; value: number | undefined }) {
-  return (
-    <div className="rounded-lg border border-border bg-surface px-2.5 py-2">
+function Mini({ label, value, onClick }: { label: string; value: number | undefined; onClick?: () => void }) {
+  const body = (
+    <>
       <div className="text-[11px] text-muted">{label}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums">{value ?? '—'}</div>
-    </div>
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} className="rounded-lg border border-border bg-surface px-2.5 py-2 text-left hover:border-border-strong">
+      {body}
+    </button>
+  ) : (
+    <div className="rounded-lg border border-border bg-surface px-2.5 py-2">{body}</div>
   );
 }
 

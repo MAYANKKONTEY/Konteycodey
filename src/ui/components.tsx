@@ -277,3 +277,33 @@ export function ExternalLink({ href, children }: { href: string; children: React
     </a>
   );
 }
+
+/** A small single-choice switch (radio group) for chart sources and measures. */
+export function Segmented<K extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: K;
+  options: Record<K, { label: string }>;
+  onChange: (k: K) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex rounded-md border border-border p-0.5">
+      {(Object.keys(options) as K[]).map((k) => (
+        <button
+          key={k}
+          type="button"
+          role="radio"
+          aria-checked={value === k}
+          onClick={() => onChange(k)}
+          className={cx('rounded px-2.5 py-1 text-xs', value === k ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:text-text')}
+        >
+          {options[k].label}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -206,3 +206,32 @@ export const REVISION_LABELS: Record<RevisionStatus, string> = {
   understood: 'Understood',
   mastered: 'Mastered',
 };
+
+/**
+ * Maps a platform's or editor's language name onto a built-in language id.
+ * Examples: "python3", "PyPy 3.10", "GNU G++17 7.3.0", "Kotlin 2.2",
+ * "PYTH 3", "java8", "cpp14", "MS C++ 2017", "mysql". Returns null when the
+ * name is not recognised (the caller keeps the raw name or asks the user).
+ */
+export function guessLanguage(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const v = raw.trim().toLowerCase();
+  if (v === '') return null;
+  const rules: Array<[RegExp, string]> = [
+    [/^(python|python2|python3|pyth|pypy|py\b|pypy3)|python|pypy|pyth\s*3/, 'python'],
+    [/^(cpp|c\+\+)|g\+\+|clang\+\+|c\+\+|^cpp\d*$|ms c\+\+/, 'cpp'],
+    [/^(c#|csharp|cs2?)\b|c#|\.net|mono c#|csharp/, 'csharp'],
+    [/^typescript$|^ts\b|typescript/, 'typescript'],
+    [/^(javascript|js|nodejs|node\.js|node)\b|javascript|node\.?js|v8/, 'javascript'],
+    [/^java\d*$|^java\b|java \d|openjdk/, 'java'],
+    [/^kotlin|kotlin/, 'kotlin'],
+    [/^(go|golang)\b|golang|^go \d/, 'go'],
+    [/^rust|rust/, 'rust'],
+    [/^(sql|mysql|mssql|oracle|postgresql|postgres|sqlite|pgsql|tsql)\b|mysql|postgres|ms sql|oracle sql/, 'sql'],
+    [/^html/, 'html'],
+    [/^css/, 'css'],
+    [/^(c|gnu c\d*|gcc|c\d\d|clang)$|^gnu c\d|^gnu c$|^c \(|^c11|^c99/, 'c'],
+  ];
+  for (const [re, id] of rules) if (re.test(v)) return id;
+  return null;
+}

@@ -1,0 +1,302 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo, useState } from 'react';
+import {
+  addDays,
+  commitStats,
+  dailyActivity,
+  isActiveDay,
+  parseDayKey,
+  practisedByDay,
+  streaks,
+  totals,
+  weekStart,
+  weekSummary,
+  type WeekSummary,
+} from '../../core/analytics';
+import { formatDuration, formatLocalDateTime } from '../../core/format';
+import { todayKey } from '../../core/heatmap';
+import { recommendations, revisionQueue } from '../../core/insights';
+import { db } from '../../db/database';
+import { PLATFORM_NAMES } from '../../platforms/registry';
+import { ChartCard, Heatmap, heatmapTable, StatTile } from '../../ui/charts';
+import { Badge, Button, Card, EmptyState, SectionTitle, Segmented } from '../../ui/components';
+import { href, navigate } from '../../ui/router';
+import { useGithub } from '../../ui/useGithub';
+import { useLibrary } from '../../ui/useLibrary';
+
+export type HeatSource = 'practice' | 'commits' | 'github';
+
+export const HEAT_SOURCES: Record<HeatSource, { label: string; unit: (n: number) => string; unitLabel: string; explain: string }> = {
+  practice: {
+    label: 'Practice',
+    unit: (n) => `${n} question${n === 1 ? '' : 's'} practised`,
+    unitLabel: 'Questions practised',
+    explain:
+      'Internal learning activity recorded by konteyCodey in this browser: distinct questions you saved, solved, attempted, reviewed, annotated or worked on with the tracker running. This is not GitHub data.',
+  },
+  commits: {
+    label: 'konteyCodey commits',
+    unit: (n) => `${n} commit${n === 1 ? '' : 's'}`,
+    unitLabel: 'Commits',
+    explain:
+      'Commits konteyCodey made to your repository. A commit appears on your GitHub profile only if it is on the default branch of a non-fork repository and authored by your account.',
+  },
+  github: {
+    label: 'GitHub contributions',
+    unit: (n) => `${n} contribution${n === 1 ? '' : 's'}`,
+    unitLabel: 'Contributions',
+    explain:
+      "Your GitHub contribution calendar as GitHub reports it (all repositories and activity types, not only konteyCodey). Private contributions are included only as counts.",
+  },
+};
+
+export function OverviewPage() {
+  const lib = useLibrary();
+  const gh = useGithub();
+  const commits = useLiveQuery(() => db.githubCommits.toArray(), []);
+  const snapshot = useLiveQuery(async () => {
+    const all = await db.contributionSnapshots.toArray();
+    return all.sort((a, b) => b.fetchedAt.localeCompare(a.fetchedAt))[0] ?? null;
+  }, []);
+  const [source, setSource] = useState<HeatSource>('practice');
+  const today = todayKey();
+
+  const data = useMemo(() => {
+    if (!lib) return null;
+    const days = dailyActivity(lib);
+    const active = new Set([...days.values()].filter(isActiveDay).map((d) => d.date));
+    const thisWeek = weekStart(today);
+    return {
+      t: totals(lib),
+      streak: streaks(active, today),
+      practised: practisedByDay(lib),
+      week: weekSummary(days, thisWeek),
+      lastWeek: weekSummary(days, addDays(thisWeek, -7)),
+      recs: recommendations(lib.questions, lib.attempts, lib.reviews, today),
+      due: revisionQueue(lib.questions, lib.reviews, today).filter((p) => p.due <= today),
+      recent: [...lib.questions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6),
+    };
+  }, [lib, today]);
+
+  if (!lib || !data) return <p className="text-sm text-muted">Loading…</p>;
+
+  if (lib.questions.length === 0 && lib.sessions.length === 0) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Header />
+        <Card>
+          <EmptyState
+            title="Nothing tracked yet"
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="primary" onClick={() => navigate(href('/capture'))}>
+                  Add a question
+                </Button>
+                <Button onClick={() => navigate(href('/import'))}>Import from LeetCode or Codeforces</Button>
+                <Button onClick={() => navigate(href('/github'))}>Connect GitHub</Button>
+              </div>
+            }
+          >
+            Open a question on a supported platform and konteyCodey starts timing it. Save it from the page or the toolbar icon. Every
+            number on this page comes from what you record — there is no sample data.
+          </EmptyState>
+        </Card>
+      </div>
+    );
+  }
+
+  const { t, streak, week, lastWeek } = data;
+  const qById = new Map(lib.questions.map((q) => [q.id, q]));
+
+  const heat = (() => {
+    if (source === 'practice') return { values: data.practised, weeks: 53, note: null as string | null };
+    if (source === 'commits') return { values: commitStats(commits ?? []).daily, weeks: 53, note: gh?.config ? null : 'GitHub is not connected.' };
+    if (!snapshot) return { values: new Map<string, number>(), weeks: 53, note: 'No contribution data yet. Connect GitHub and refresh contributions.' };
+    const jan1 = `${snapshot.year}-01-01`;
+    const weeks = Math.min(53, Math.ceil((parseDayKey(today).getTime() - parseDayKey(jan1).getTime()) / (7 * 86_400_000)) + 1);
+    return {
+      values: new Map(snapshot.days.map((d) => [d.date, d.count])),
+      weeks,
+      note: `${snapshot.totalContributions} contributions in ${snapshot.year} so far · fetched ${formatLocalDateTime(snapshot.fetchedAt)}`,
+    };
+  })();
+  const src = HEAT_SOURCES[source];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Header />
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <StatTile label="Questions" value={t.questions} sub={`${t.platforms} platform${t.platforms === 1 ? '' : 's'}`} />
+        <StatTile label="Solved" value={t.solved} sub={`${t.attempted} not solved yet`} />
+        <StatTile
+          label="Success rate"
+          value={t.successRate === null ? '—' : `${Math.round(t.successRate)}%`}
+          sub="of questions with a known outcome"
+          title="Accepted ÷ questions whose status is known. Unknown outcomes are left out."
+        />
+        <StatTile label="Current streak" value={`${streak.current}d`} sub={`Longest ${streak.longest}d`} title="Consecutive days with any recorded practice" />
+        <StatTile
+          label="Active time"
+          value={t.totalActiveSeconds ? formatDuration(t.totalActiveSeconds) : '—'}
+          sub={t.avgActiveSeconds ? `${formatDuration(t.avgActiveSeconds)} per timed question` : 'Tracked or entered by you'}
+          title="Tracker estimate (visible, focused, recent input) or your own entries"
+        />
+        <StatTile label="This week" value={week.solved} sub={`solved · ${week.activeDays}/7 active days`} />
+      </div>
+
+      <ChartCard
+        title="Activity calendar"
+        description={src.explain}
+        actions={
+          <Segmented label="Calendar source" value={source} options={HEAT_SOURCES} onChange={setSource} />
+        }
+        table={heatmapTable(heat.values, today, src.unitLabel, heat.weeks)}
+      >
+        <Heatmap values={heat.values} end={today} weeks={heat.weeks} unit={src.unit} label={`${src.label} calendar`} />
+        {heat.note && <p className="mt-2 text-xs text-subtle">{heat.note}</p>}
+      </ChartCard>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <WeeklyReport week={week} lastWeek={lastWeek} />
+
+        <Card className="p-5">
+          <SectionTitle description="Rule-based, from your own records. Each item says why it is here.">What to do next</SectionTitle>
+          {data.recs.length === 0 ? (
+            <p className="text-sm text-muted">No recommendations yet — they appear once there is enough data to back them.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {data.recs.map((r) => (
+                <li key={r.id} className="text-sm">
+                  <a
+                    className="font-medium text-text hover:underline"
+                    href={r.topic ? href('/questions', { topic: r.topic }) : r.id === 'revise-due' ? href('/analytics') : href('/questions')}
+                  >
+                    {r.title}
+                  </a>
+                  <p className="text-xs text-muted">{r.reason}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="p-5">
+          <SectionTitle description="Spaced repetition: 1, 3, 7, 14, 30, 60, 120 days.">Due for revision</SectionTitle>
+          {data.due.length === 0 ? (
+            <p className="text-sm text-muted">Nothing due today. Mark a question “Needs revision” to add it to the queue.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border">
+              {data.due.slice(0, 6).map((p) => {
+                const q = qById.get(p.questionId)!;
+                return (
+                  <li key={p.questionId} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <a href={href(`/q/${q.id}`)} className="truncate text-text hover:underline">
+                      {q.title}
+                    </a>
+                    <span className="shrink-0 text-xs text-muted">{p.overdueDays > 0 ? `${p.overdueDays}d overdue` : 'due today'}</span>
+                  </li>
+                );
+              })}
+              {data.due.length > 6 && (
+                <li className="pt-2 text-xs">
+                  <a href={href('/analytics')} className="text-accent hover:underline">
+                    All {data.due.length} due →
+                  </a>
+                </li>
+              )}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <SectionTitle>Recently updated</SectionTitle>
+          <ul className="flex flex-col divide-y divide-border">
+            {data.recent.map((q) => (
+              <li key={q.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <a href={href(`/q/${q.id}`)} className="truncate text-text hover:underline">
+                  {q.title}
+                </a>
+                <span className="shrink-0 text-xs text-muted">
+                  {q.platformId === 'other' ? (q.platformLabel ?? 'Other') : PLATFORM_NAMES[q.platformId]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+
+      {gh && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">GitHub</span>
+            {gh.config ? (
+              <>
+                <Badge tone={gh.status.needsReconnect || gh.failed ? 'danger' : gh.pending ? 'warning' : 'success'}>
+                  {gh.status.needsReconnect ? 'Reconnect needed' : gh.failed ? `${gh.failed} failed` : gh.pending ? `${gh.pending} pending` : 'Up to date'}
+                </Badge>
+                <span className="text-muted">
+                  {gh.config.owner}/{gh.config.repo}
+                  {gh.status.lastSuccessAt && ` · last sync ${formatLocalDateTime(gh.status.lastSuccessAt)}`}
+                </span>
+              </>
+            ) : (
+              <span className="text-muted">Not connected — your library is only in this browser.</span>
+            )}
+          </div>
+          <Button size="sm" onClick={() => navigate(href('/github'))}>
+            {gh.config ? 'Open GitHub page' : 'Connect GitHub'}
+          </Button>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function Header() {
+  return (
+    <header>
+      <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
+      <p className="mt-1 text-sm text-muted">Your practice at a glance. Unknown values are shown as “—”, never estimated.</p>
+    </header>
+  );
+}
+
+function delta(now: number, before: number): string {
+  if (now === before) return 'same as last week';
+  return `${now > before ? '+' : '−'}${Math.abs(now - before)} vs last week`;
+}
+
+export function WeeklyReport({ week, lastWeek }: { week: WeekSummary; lastWeek: WeekSummary }) {
+  const rows: Array<[string, number, number, (n: number) => string]> = [
+    ['Questions solved', week.solved, lastWeek.solved, String],
+    ['Questions saved', week.saved, lastWeek.saved, String],
+    ['Attempts recorded', week.attempts, lastWeek.attempts, String],
+    ['Revisions done', week.reviews, lastWeek.reviews, String],
+    ['Active days', week.activeDays, lastWeek.activeDays, (n) => `${n}/7`],
+  ];
+  return (
+    <Card className="p-5">
+      <SectionTitle description={`Week of ${week.start} (Monday start), compared with the week before.`}>Weekly report</SectionTitle>
+      <dl className="grid grid-cols-1 gap-2 text-sm">
+        {rows.map(([label, now, before, fmt]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3">
+            <dt className="text-muted">{label}</dt>
+            <dd className="tabular-nums">
+              <span className="font-medium text-text">{fmt(now)}</span> <span className="text-xs text-subtle">{delta(now, before)}</span>
+            </dd>
+          </div>
+        ))}
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="text-muted">Tracked active time</dt>
+          <dd className="tabular-nums">
+            <span className="font-medium text-text">{week.activeSeconds ? formatDuration(week.activeSeconds) : '—'}</span>{' '}
+            <span className="text-xs text-subtle">last week {lastWeek.activeSeconds ? formatDuration(lastWeek.activeSeconds) : '—'}</span>
+          </dd>
+        </div>
+      </dl>
+    </Card>
+  );
+}
