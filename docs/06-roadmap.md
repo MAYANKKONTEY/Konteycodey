@@ -3,39 +3,43 @@
 Phase 0 deliverables 7 (MVP implementation plan) and 10 (first milestone), the Phase 1 report, and current status.
 
 ## Phases
- 
-Status on 2026-12-08: 159 unit tests and 8 end-to-end tests (Chromium, built extension) pass.
+
+Status on 2026-12-08: 215 unit tests and 9 end-to-end tests (Chromium, built extension) pass.
 
 | Phase | Deliverable | Status |
 |---|---|---|
 | 0 | Research and architecture (docs 01–06) | **Done** (NextWave limited to public evidence; see 01) |
 | 1 | Local-first extension: popup, domain detection, manual capture, IndexedDB, search, backup | **Done** |
-| 2 | Active-time tracker + assisted capture | **Done** for URL-recognised question pages (LeetCode, HackerRank, CodeChef, Codeforces) and manual start anywhere on the five platforms. **NextWave automatic detection is not built**: it needs real page snapshots (01-feasibility.md §1) |
-| 3 | GitHub connection, sync queue, commit log, contribution data | **Done**; tested against an in-memory GitHub API fake, **not yet run against github.com** |
-| 4 | Dashboards + GitHub contribution dashboard | **Done** |
-| 5 | LeetCode, Codeforces, HackerRank, CodeChef | **Done via public APIs**: question details (LeetCode, HackerRank, CodeChef), full submission import (Codeforces), last 20 accepted (LeetCode). In-page submission-result detection is **not built** (needs verified page structure) |
-| 6 | Learning intelligence: weak/strong topics, recurring mistakes, spaced revision, weekly report, recommendations | **Done**, rule-based. Optional AI features not built |
+| 2 | Active-time tracker + assisted capture | **Done** for URL-recognised question pages (LeetCode, HackerRank, CodeChef, Codeforces) and manual start anywhere on the five platforms: in-page “Question detected” card (Review / Save / Dismiss), manual and automatic capture modes. **NextWave automatic detection is not built**: it needs real page snapshots (01-feasibility.md §1) |
+| 3 | GitHub connection, sync queue, commit log, contribution data | **Done**; tested against an in-memory GitHub API fake. A live test (`npm run test:live`) exists but **has not been run against github.com**: it needs your token |
+| 4 | Dashboards + GitHub contribution dashboard | **Done**, including drill-down pages per platform, subject, topic, language and difficulty, PRD §9.1 overview tiles, heatmap measures and a date-range filter |
+| 5 | LeetCode, Codeforces, HackerRank, CodeChef | **Done via public APIs**: question details (LeetCode, HackerRank, CodeChef), full submission import (Codeforces), last 20 accepted (LeetCode), and live result detection while you are on a question page (Codeforces every verdict, LeetCode accepted only). Nothing is read from page DOM |
+| 6 | Learning intelligence: weak/strong topics, recurring mistakes, spaced revision, weekly report, recommendations | **Done**, rule-based, with configurable revision intervals. **Optional AI assistant done** (your own Anthropic key, off by default): explain / review / optimize a solution and a weekly review, all labelled AI-generated |
 | 7 | Portfolio README in the record repository | **Done** (marker-protected; `PORTFOLIO.md` when the README is yours) |
-| 8 | Production hardening, store listing | Partly: permission tests, CSV-injection guard, sender checks. No Chrome Web Store listing |
+| 8 | Production hardening, store listing | Permission tests, CSV-injection guard, sender checks, prompt-injection guard. Privacy policy ([PRIVACY.md](PRIVACY.md)) and listing text ([store-listing.md](store-listing.md)) drafted; `npm run zip` builds the upload. **Not submitted**: needs your Chrome Web Store developer account and store screenshots taken on the live platforms |
 
 ## What is verified, and how
 
 | Area | Verified by | Not verified |
 |---|---|---|
-| URL detection, dedupe, drafts, search, backup v1→v2 | unit tests | — |
+| URL detection, dedupe, drafts, search, date filters, backup v1→v2 (+ AI answers) | unit tests | — |
+| Database upgrades v2→v3 (note prompts, concepts, assignment) and →v4 (AI answers) | unit tests on real Dexie upgrades (fake-indexeddb) | — |
 | Active-time rules (visible + focused + recent input, inactivity cut-off, clamping) | unit tests with a fake clock | real typing sessions on each platform |
-| Content script ↔ popup ↔ background messaging, page drafts | E2E on a routed stand-in LeetCode page | the live platforms' pages |
+| Content script ↔ popup ↔ background messaging, page drafts, capture card | E2E on a routed stand-in LeetCode page | the live platforms' pages |
 | Editor reading (Monaco / CodeMirror 5 / Ace public APIs) | unit tests with stub editors | which editor each platform uses today |
-| Platform public endpoints | live requests on 2026-12-08, saved as fixtures; parsers tested on them | that they stay available and unchanged |
-| GitHub sync, commit policy, removals, retries | unit tests against `tests/unit/fake-github.ts` | github.com itself (needs your token and repository) |
+| Platform public endpoints, submission-result parsing | live requests on 2026-12-08, saved as fixtures; parsers tested on them | that they stay available and unchanged |
+| GitHub sync, commit policy, removals, retries | unit tests against `tests/unit/fake-github.ts` | github.com itself: run `npm run test:live` with your token (04-github.md §6) |
 | Contribution calendar (GraphQL) | parser tests | what a fine-grained token / App token returns |
-| Dashboard pages, charts, exports | E2E + screenshots | — |
+| Dashboard pages, drill-downs, charts, exports | E2E + screenshots | — |
+| AI assistant: request shape, headers, fallback opt-in, refusal and error handling | unit tests with the real SDK and a fake `fetch`; E2E with api.anthropic.com routed to a stub; a real CORS preflight to api.anthropic.com | a real answer from Claude (needs your API key) |
 
 ## Inputs needed from you
 
 1. **NextWave**: 3–5 saved pages (question, editor with code, accepted result, wrong-answer result) and their URLs, personal data removed. That unlocks automatic question detection and capture there.
-2. **GitHub**: a record repository (for example `coding-journey`, or a folder in `Konteycodey`) and a fine-grained token with Contents read/write on it, then one real sync to confirm the end-to-end path.
+2. **GitHub**: a record repository (for example `coding-journey`, or a folder in `Konteycodey`) and a fine-grained token with Contents read/write on it; then `KC_LIVE_REPO=owner/repo KC_LIVE_TOKEN=… npm run test:live` (dry run), or one real sync from the dashboard.
 3. Confirm the first real commits appear on your contribution graph (default branch, your account as author).
+4. **AI (optional)**: an Anthropic API key, if you want to try the assistant.
+5. **Chrome Web Store**: a developer account, then upload the zip from `npm run zip` with the text in [store-listing.md](store-listing.md).
 
 ## Phase 1 report (historical): local-first manual capture
 
