@@ -6,6 +6,35 @@
 
 ![Overview](docs/screenshots/07-overview.png)
 
+## Install (2 minutes, no coding)
+
+1. Open **[Releases → latest](https://github.com/MAYANKKONTEY/Konteycodey/releases/latest)** and download `konteycodey-<version>-chrome.zip` (under *Assets*).
+2. Unzip it into a folder you will keep, for example `Documents/konteyCodey`. Chrome runs the extension from this folder, so do not delete it.
+3. In Chrome, Edge or Brave open `chrome://extensions` and turn on **Developer mode** (top right).
+4. Click **Load unpacked** and choose the unzipped folder (the one that contains `manifest.json`).
+5. Click the puzzle-piece icon in the toolbar and pin **konteyCodey**.
+
+The dashboard opens on its own. Your library stays in your browser; nothing is sent anywhere until you connect GitHub.
+
+**Updating:** export a backup first (Dashboard → Settings → Export backup). Unzip the new version **into the same folder**, replacing the files, then press the reload icon on konteyCodey in `chrome://extensions`. Your library is kept, because Chrome ties it to that folder.
+
+No release yet, or want the newest code? See [Build from source](#build-from-source-developers).
+
+## Quick start
+
+**On NextWave (learning.ccbp.in)**
+
+1. Open a coding question.
+2. Click konteyCodey in the toolbar → **Start timer**. NextWave questions are not recognised automatically yet, so the timer starts when you press it.
+3. Solve the question on NextWave as usual.
+4. Click konteyCodey → **Save this question**. The form opens with the page's link and title. Paste your code if it was not read from the editor, choose the result, write what you learned, and **Save question**.
+
+**On LeetCode, HackerRank, CodeChef and Codeforces** question pages are recognised: the timer starts by itself and a small *Question detected* card offers **Save**. On Codeforces and LeetCode, add your handle on the dashboard's **Import** page to have results detected.
+
+**Anywhere else**: Dashboard → **New question** to add one by hand.
+
+Then, when you are ready: [connect GitHub](#connect-github) to keep a permanent public or private record, and export a backup from **Settings** now and then.
+
 ## Features
 
 **Tracking**
@@ -39,7 +68,7 @@
 
 **Data**: JSON backup/restore, CSV and Markdown export (whole library or selection), delete everything.
 
-## Install (load unpacked)
+## Build from source (developers)
 
 Requirements: Node.js 22+, Chrome or another Chromium browser.
 
@@ -61,7 +90,7 @@ npm run dev
 
 ## Connect GitHub
 
-1. Create the repository for your record on GitHub, for example `coding-journey` (private recommended). GitHub repository names are case-insensitive, so `konteyCodey` would clash with this source repository (`Konteycodey`); alternatively use this repository with a folder such as `practice`.
+1. Create a repository for your record on GitHub, for example `coding-journey` (private recommended), or use an existing one with a folder such as `practice`. If you forked this project, give the record repository a different name: GitHub names are case-insensitive, so `konteyCodey` and `Konteycodey` clash.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): *Only select repositories* → that repository; *Repository permissions* → **Contents: Read and write**.
 3. Dashboard → **GitHub** → Allow GitHub access → paste the token → pick the repository → Connect and sync.
 
@@ -95,7 +124,7 @@ KC_LIVE_REPO=owner/repo KC_LIVE_TOKEN=<fine-grained token> npm run test:live
 npm run zip
 ```
 
-Produces `.output/konteycodey-<version>-chrome.zip` for the Chrome Web Store. Listing text, permission justifications and data disclosures: [docs/store-listing.md](docs/store-listing.md). Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md).
+Produces `.output/konteycodey-<version>-chrome.zip`. You do not need to do this by hand for GitHub: on every merge to `main`, the **Release** workflow checks and builds the extension and, if `package.json` has a version with no release yet, publishes release `v<version>` with the zip attached. To ship an update, raise `version` in `package.json` and merge. The same zip is what you upload to the Chrome Web Store. Listing text, permission justifications and data disclosures: [docs/store-listing.md](docs/store-listing.md). Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Documentation
 
