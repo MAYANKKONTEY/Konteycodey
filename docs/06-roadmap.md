@@ -3,7 +3,7 @@
 Phase 0 deliverables 7 (MVP implementation plan) and 10 (first milestone), the Phase 1 report, and current status.
 
 ## Phases
-
+ 
 Status on 2026-12-08: 159 unit tests and 8 end-to-end tests (Chromium, built extension) pass.
 
 | Phase | Deliverable | Status |
