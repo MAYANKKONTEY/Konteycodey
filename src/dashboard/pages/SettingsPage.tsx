@@ -1,10 +1,22 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
+import { libraryToMarkdown, questionsToCsv } from '../../core/export';
+import { ANALYTICS_CADENCES, type Settings } from '../../core/settings';
+import { LANGUAGES, SUBJECTS } from '../../core/taxonomy';
 import { deleteAllData, exportBackup, importBackup, type ImportResult } from '../../db/backup';
 import { db } from '../../db/database';
 import { Button, Card, Field, Input, SectionTitle, Select } from '../../ui/components';
-import { downloadJson, timestampForFilename } from '../../ui/download';
+import { downloadJson, downloadText, timestampForFilename } from '../../ui/download';
+import { href } from '../../ui/router';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../ui/theme';
+import { useSettings } from '../../ui/useSettings';
+
+const CADENCE_LABELS: Record<Settings['analyticsCadence'], string> = {
+  every_sync: 'With every sync',
+  '6h': 'At most every 6 hours',
+  daily: 'At most once a day',
+  manual: 'Only when I press Sync now',
+};
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -14,6 +26,7 @@ function formatBytes(n: number): string {
 
 export function SettingsPage() {
   const [theme, setTheme] = useState<ThemePreference>(getThemePreference);
+  const [settings, save] = useSettings();
   const counts = useLiveQuery(async () => ({ questions: await db.questions.count(), solutions: await db.solutions.count() }), []);
   const [usage, setUsage] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -27,6 +40,16 @@ export function SettingsPage() {
 
   async function onExport() {
     downloadJson(`konteycodey-backup-${timestampForFilename()}.json`, await exportBackup());
+  }
+
+  async function onExportCsv() {
+    const [qs, attempts] = await Promise.all([db.questions.toArray(), db.attempts.toArray()]);
+    downloadText(`konteycodey-questions-${timestampForFilename()}.csv`, questionsToCsv(qs, attempts), 'text/csv;charset=utf-8');
+  }
+
+  async function onExportMarkdown() {
+    const [qs, solutions] = await Promise.all([db.questions.toArray(), db.solutions.toArray()]);
+    downloadText(`konteycodey-questions-${timestampForFilename()}.md`, libraryToMarkdown(qs, solutions), 'text/markdown;charset=utf-8');
   }
 
   async function onImport(file: File) {
@@ -50,8 +73,90 @@ export function SettingsPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <header>
         <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted">Appearance, privacy and your data.</p>
+        <p className="mt-1 text-sm text-muted">Tracking, sync, appearance, privacy and your data.</p>
       </header>
+
+      {settings && (
+        <Card className="p-5">
+          <SectionTitle description="Time counts only while a recognised question page is visible, focused and you interacted recently. Assessment and exam pages are never tracked.">
+            Time tracking
+          </SectionTitle>
+          <div className="flex flex-col gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={settings.trackingEnabled} onChange={(e) => void save({ trackingEnabled: e.target.checked })} />
+              Track time automatically on question pages
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={settings.showPagePill} onChange={(e) => void save({ showPagePill: e.target.checked })} />
+              Show the small konteyCodey timer on question pages
+            </label>
+            <Field label="Pause after no input for (minutes)" htmlFor="s-idle" className="max-w-xs" hint="Between 0.5 and 30. Default 2.">
+              <Input
+                id="s-idle"
+                type="number"
+                min={0.5}
+                max={30}
+                step={0.5}
+                value={settings.inactivityMinutes}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (v >= 0.5 && v <= 30) void save({ inactivityMinutes: v });
+                }}
+              />
+            </Field>
+          </div>
+        </Card>
+      )}
+
+      {settings && (
+        <Card className="p-5">
+          <SectionTitle description="Pre-filled on new questions; you can always change them.">Defaults</SectionTitle>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Field label="Default language" htmlFor="s-lang">
+              <Select id="s-lang" value={settings.defaultLanguage ?? ''} onChange={(e) => void save({ defaultLanguage: e.target.value || null })}>
+                <option value="">None</option>
+                {LANGUAGES.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Default subject" htmlFor="s-subject">
+              <Select id="s-subject" value={settings.defaultSubject ?? ''} onChange={(e) => void save({ defaultSubject: e.target.value || null })}>
+                <option value="">None</option>
+                {SUBJECTS.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </Card>
+      )}
+
+      {settings && (
+        <Card className="p-5">
+          <SectionTitle description={<>Repository, token and what to publish are on the <a href={href('/github')} className="text-accent hover:underline">GitHub page</a>.</>}>
+            GitHub sync
+          </SectionTitle>
+          <div className="flex flex-col gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={settings.autoSync} onChange={(e) => void save({ autoSync: e.target.checked })} />
+              Sync automatically (about 30 seconds after a change, and every 15 minutes)
+            </label>
+            <Field
+              label="Update analytics files and portfolio README"
+              htmlFor="s-cadence"
+              className="max-w-sm"
+              hint="Analytics commits are made only when the numbers actually changed."
+            >
+              <Select id="s-cadence" value={settings.analyticsCadence} onChange={(e) => void save({ analyticsCadence: e.target.value as Settings['analyticsCadence'] })}>
+                {ANALYTICS_CADENCES.map((c) => (
+                  <option key={c} value={c}>{CADENCE_LABELS[c]}</option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </Card>
+      )}
 
       <Card className="p-5">
         <SectionTitle>Appearance</SectionTitle>
@@ -84,6 +189,8 @@ export function SettingsPage() {
           <Button variant="primary" onClick={onExport}>
             Export backup (JSON)
           </Button>
+          <Button onClick={onExportCsv}>Export CSV</Button>
+          <Button onClick={onExportMarkdown}>Export Markdown</Button>
           <Button onClick={() => fileRef.current?.click()}>Import backup…</Button>
           <input
             ref={fileRef}
@@ -126,8 +233,12 @@ export function SettingsPage() {
         <SectionTitle description="What konteyCodey reads and stores.">Privacy</SectionTitle>
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted">
           <li>The extension can only see pages on NextWave, LeetCode, HackerRank, CodeChef and Codeforces. Other sites are invisible to it.</li>
-          <li>Nothing is sent anywhere. There are no analytics and no servers; GitHub sync will only send what you choose to your own repository.</li>
-          <li>Passwords, cookies and account details are never read.</li>
+          <li>
+            konteyCodey has no servers and no telemetry. Network requests go only to the platforms' public question APIs (for details you ask it to
+            fill in or import) and, once you connect it, to GitHub — and only to your chosen repository.
+          </li>
+          <li>Passwords, cookies and account details are never read. Code is read from the page's editor only when you press Save, and nothing is ever typed or submitted for you.</li>
+          <li>Time tracking stops on pages that look like exams or assessments.</li>
         </ul>
       </Card>
 

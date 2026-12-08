@@ -1,10 +1,17 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type ReactNode } from 'react';
 import { formatDuration, formatLocalDate, formatLocalDateTime } from '../../core/format';
-import { SOLUTION_ORIGIN_LABELS, type Provenance, type Question, type Solution, type TrackedField } from '../../core/model';
-import { LANGUAGES, languageName, REVISION_LABELS, subjectName } from '../../core/taxonomy';
+import { todayKey } from '../../core/heatmap';
+import { describeEvent } from '../../core/history';
+import { reviewPlan } from '../../core/insights';
+import { REVIEW_OUTCOMES, SOLUTION_ORIGIN_LABELS, type Attempt, type Provenance, type Question, type Solution, type TrackedField } from '../../core/model';
+import { LANGUAGES, languageName, REVISION_LABELS, REVISION_STATUSES, STATUS_LABELS, subjectName, type RevisionStatus } from '../../core/taxonomy';
 import { db } from '../../db/database';
-import { addSolution, deleteQuestion, type NewSolution } from '../../db/questions';
+import { addReview, addSolution, deleteQuestion, patchQuestion, type NewSolution } from '../../db/questions';
+import { formatDay } from '../../ui/charts';
+import { requestSync } from '../../ui/sync';
+import { repoUrl, useGithub } from '../../ui/useGithub';
+import { OUTCOME_HINTS, OUTCOME_LABELS } from './AnalyticsPage';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import {
   Badge,
@@ -29,6 +36,12 @@ export function QuestionDetailPage({ id }: { id: string }) {
     async () => (await db.solutions.where('questionId').equals(id).toArray()).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [id],
   );
+  const attempts = useLiveQuery(() => db.attempts.where('questionId').equals(id).sortBy('attemptNumber'), [id]);
+  const events = useLiveQuery(async () => (await db.events.where('questionId').equals(id).toArray()).sort((a, b) => b.at.localeCompare(a.at)), [id]);
+  const reviews = useLiveQuery(() => db.reviews.where('questionId').equals(id).toArray(), [id]);
+  const gh = useGithub();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [alsoRemote, setAlsoRemote] = useState(false);
   const { params } = useRoute();
   const saved = params.get('saved');
 
@@ -46,10 +59,13 @@ export function QuestionDetailPage({ id }: { id: string }) {
   const platform = q.platformId === 'other' && q.platformLabel ? q.platformLabel : PLATFORM_NAMES[q.platformId];
 
   async function onDelete() {
-    if (!confirm(`Delete “${q.title}” and all of its solutions from this browser? This cannot be undone.`)) return;
-    await deleteQuestion(q.id);
+    await deleteQuestion(q.id, { removeFromGitHub: alsoRemote });
+    if (alsoRemote) void requestSync('change');
     navigate(href('/questions'));
   }
+
+  const plan = reviewPlan(q, reviews ?? [], todayKey());
+  const syncLabel = { local_only: 'Not synced yet', pending: 'Waiting to sync', synced: 'Synced', error: 'Sync failed' }[q.sync.state];
 
   return (
     <div className="flex flex-col gap-6">
@@ -73,11 +89,32 @@ export function QuestionDetailPage({ id }: { id: string }) {
         </div>
         <div className="flex gap-2">
           <Button onClick={() => navigate(href(`/q/${q.id}/edit`))}>Edit</Button>
-          <Button variant="danger" onClick={onDelete}>
+          <Button variant="danger" onClick={() => setConfirmDelete(true)}>
             Delete
           </Button>
         </div>
       </header>
+
+      {confirmDelete && (
+        <div role="alertdialog" aria-label="Delete question" className="flex flex-col gap-3 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm">
+          <p>
+            Delete “{q.title}”, its solutions, attempts, notes and history from this browser? This cannot be undone. Tracked time stays in your
+            activity history.
+          </p>
+          {q.sync.remotePath && gh?.config && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={alsoRemote} onChange={(e) => setAlsoRemote(e.target.checked)} />
+              Also remove its folder <span className="font-mono text-xs">{q.sync.remotePath}</span> from GitHub (a removal commit; git history keeps it)
+            </label>
+          )}
+          <div className="flex gap-2">
+            <Button variant="danger" onClick={onDelete}>
+              Delete permanently
+            </Button>
+            <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_300px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -89,9 +126,58 @@ export function QuestionDetailPage({ id }: { id: string }) {
           )}
           <SolutionsCard question={q} solutions={solutions ?? []} />
           <NotesCard question={q} />
+          <AttemptsCard attempts={attempts ?? []} />
+          <Card className="p-5">
+            <SectionTitle description="Append-only: every change to this question, oldest at the bottom.">History</SectionTitle>
+            {!events?.length ? (
+              <p className="text-sm text-muted">No history recorded.</p>
+            ) : (
+              <ol className="flex flex-col gap-1.5 text-sm">
+                {events.map((e) => (
+                  <li key={e.id} className="flex flex-wrap justify-between gap-2">
+                    <span>
+                      {describeEvent(e)}
+                      {e.via === 'import' && <span className="ml-1 text-xs text-subtle">(import)</span>}
+                    </span>
+                    <span className="text-xs tabular-nums text-subtle">{formatLocalDateTime(e.at)}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
         </div>
 
-        <Card className="h-fit p-5">
+        <div className="flex h-fit flex-col gap-6">
+        <Card className="p-5">
+          <SectionTitle description={plan ? `Next review ${plan.due <= todayKey() ? (plan.overdueDays > 0 ? `${plan.overdueDays}d overdue` : 'today') : formatDay(plan.due)}` : undefined}>
+            Revision
+          </SectionTitle>
+          <Select
+            aria-label="Revision status"
+            value={q.revisionStatus}
+            onChange={(e) => {
+              void patchQuestion(q.id, { revisionStatus: e.target.value as RevisionStatus }).then(() => requestSync('change'));
+            }}
+          >
+            {REVISION_STATUSES.map((r) => (
+              <option key={r} value={r}>{REVISION_LABELS[r]}</option>
+            ))}
+          </Select>
+          {plan && (
+            <div className="mt-3">
+              <div className="mb-1.5 text-xs text-muted">Reviewed it just now? Rate how it went:</div>
+              <div className="flex flex-wrap gap-1">
+                {REVIEW_OUTCOMES.map((o) => (
+                  <Button key={o} size="sm" title={OUTCOME_HINTS[o]} onClick={() => void addReview(q.id, o)}>
+                    {OUTCOME_LABELS[o]}
+                  </Button>
+                ))}
+              </div>
+              <div className="mt-2 text-xs text-subtle">{reviews?.length ?? 0} review{reviews?.length === 1 ? '' : 's'} so far</div>
+            </div>
+          )}
+        </Card>
+        <Card className="p-5">
           <SectionTitle>Details</SectionTitle>
           <dl className="flex flex-col gap-3 text-sm">
             <Meta label="Question ID" field="platformQuestionId" q={q}>
@@ -122,12 +208,22 @@ export function QuestionDetailPage({ id }: { id: string }) {
             <Meta label="Company tags" field="companyTags" q={q}>{q.companyTags.length ? q.companyTags.join(', ') : '—'}</Meta>
             <Meta label="Revision" q={q}>{REVISION_LABELS[q.revisionStatus]}</Meta>
             <Meta label="GitHub" q={q}>
-              <span className="text-muted">Not synced — GitHub sync arrives in Phase 3</span>
+              {!gh?.config ? (
+                <span className="text-muted">Not connected</span>
+              ) : q.sync.state === 'synced' && q.sync.remotePath ? (
+                <ExternalLink href={repoUrl(gh.config, q.sync.remotePath)}>{syncLabel} ↗</ExternalLink>
+              ) : (
+                <span className={q.sync.state === 'error' ? 'text-danger' : 'text-muted'} title={q.sync.lastError ?? undefined}>
+                  {syncLabel}
+                  {q.sync.state === 'error' && q.sync.lastError ? ` — ${q.sync.lastError}` : ''}
+                </span>
+              )}
             </Meta>
             <Meta label="Saved" q={q}>{formatLocalDate(q.createdAt)}</Meta>
             <Meta label="Updated" q={q}>{formatLocalDateTime(q.updatedAt)}</Meta>
           </dl>
         </Card>
+        </div>
       </div>
     </div>
   );
@@ -212,6 +308,7 @@ function AddSolutionForm({ question, onDone }: { question: Question; onDone: (ad
     if (!code.trim()) return setError('Paste the code first.');
     try {
       await addSolution(question.id, { language, code, origin });
+      void requestSync('change');
       onDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save.');
@@ -274,6 +371,42 @@ function NotesCard({ question }: { question: Question }) {
               <p className="whitespace-pre-wrap text-sm leading-relaxed">{value}</p>
             </div>
           ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function AttemptsCard({ attempts }: { attempts: Attempt[] }) {
+  return (
+    <Card className="p-5">
+      <SectionTitle description="Every recorded submission, failed ones included. Verdicts are kept exactly as the platform reported them.">
+        Attempts
+      </SectionTitle>
+      {attempts.length === 0 ? (
+        <p className="text-sm text-muted">No attempts recorded. Imports from Codeforces record every submission; other platforms record what you enter.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs text-muted">
+              <tr className="border-b border-border">
+                {['#', 'Result', 'Platform verdict', 'Language', 'Submitted'].map((h) => (
+                  <th key={h} scope="col" className="px-2 py-1.5 font-medium">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {attempts.map((a) => (
+                <tr key={a.id} className="border-b border-border last:border-0">
+                  <td className="px-2 py-1.5 tabular-nums text-muted">{a.attemptNumber}</td>
+                  <td className="px-2 py-1.5">{STATUS_LABELS[a.status]}</td>
+                  <td className="px-2 py-1.5 font-mono text-xs text-muted">{a.platformVerdict ?? '—'}</td>
+                  <td className="px-2 py-1.5 text-muted">{a.language ? languageName(a.language) : '—'}</td>
+                  <td className="px-2 py-1.5 text-muted">{formatLocalDateTime(a.submittedAt ?? a.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </Card>

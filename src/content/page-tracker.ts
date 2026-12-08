@@ -6,7 +6,9 @@
  * It never reads keystrokes, form fields or page text: input listeners only
  * record that input happened. It never clicks, types or submits.
  */
-import { dedupeKey, newId } from '../core/identity';
+import { newId } from '../core/identity';
+import { pageKeyFor } from '../platforms/page-key';
+export { pageKeyFor };
 import type { ContentMessage, PageCapture, PageStatus, TrackerStatus } from '../core/messages';
 import type { Settings } from '../core/settings';
 import { ActiveTimer, looksLikeAssessment } from '../core/tracker';
@@ -32,14 +34,6 @@ export interface PageTrackerHooks {
   onChange(): void;
 }
 
-export function pageKeyFor(detection: Detection): string {
-  return dedupeKey({
-    platformId: detection.platformId,
-    platformQuestionId: detection.platformQuestionId,
-    canonicalUrl: detection.canonicalUrl,
-    title: '',
-  });
-}
 
 export class PageTracker {
   private session: Session | null = null;
