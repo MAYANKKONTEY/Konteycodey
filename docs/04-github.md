@@ -1,0 +1,191 @@
+# 04 · GitHub: permanent record, sync and contribution tracking
+
+Phase 0 deliverable 5, extended with the **Complete GitHub contribution & activity tracking** requirement (2026-12-08). Implementation: Phase 3 (sync, commit log, contribution data) and Phase 4 (contribution dashboard).
+
+Two repositories are involved; keep them apart:
+
+| Repository | Holds | Default name |
+|---|---|---|
+| **Source code** (this project) | the extension | `konteycodey-extension` |
+| **Your learning record** (written by the extension) | everything you practise | `konteyCodey` (PRD §7.1), any name allowed |
+
+## 1. What gets saved to GitHub
+
+Local IndexedDB stays the working copy and the offline queue. GitHub is the permanent record. Everything below is synced:
+
+| Learning data | File |
+|---|---|
+| Question details, platform, subject, topics, difficulty (platform + normalized), status, dates, time spent, attempts count, complexity, company tags, revision status, field sources | `<question>/metadata.json` |
+| Original submitted solution per language | `<question>/solutions/<language>.<ext>` (never rewritten) |
+| Later revisions / optimized versions | `<question>/solutions/<language>.revision-<n>.<ext>` |
+| Failed and successful attempts the platform showed | `<question>/attempts/attempt-<nnn>.json` |
+| Approach, explanation, mistakes, concepts learned, other notes | `<question>/notes.md` |
+| Revision history (status changes over time) | `<question>/history.json` (append-only) + Git history |
+| Questions opened but not solved (Phase 2 tracker) | listed in the daily activity file; get their own folder once you save them |
+| Daily, weekly and monthly activity | `Analytics/activity/<yyyy>/<mm>.json` (one row per day), `Analytics/weekly.json`, `Analytics/monthly-progress.json` |
+| Totals by platform, subject, language, difficulty | `Analytics/*-stats.json` |
+| Portfolio summary (Phase 7) | `README.md` |
+
+### Notes and visibility
+
+Your new requirement (store notes and mistakes on GitHub) and PRD §11 (do not expose private notes unless selected) both hold if **the repository's visibility decides who sees them**:
+
+- **Private repo (recommended default):** everything is synced, notes included.
+- **Public repo:** on connect, konteyCodey asks once whether notes and mistakes should be synced. If you say no, `notes.md` is skipped; everything else is synced.
+- Tokens, settings that identify you and local-only fields are never committed.
+
+## 2. Repository layout
+
+Folders appear only when a record needs them.
+
+```text
+konteyCodey/
+├── README.md
+├── LeetCode/DSA/Arrays/Easy/Two-Sum/
+│   ├── metadata.json
+│   ├── solutions/python.py
+│   ├── solutions/python.revision-1.py
+│   ├── solutions/cpp.cpp
+│   ├── attempts/attempt-001.json
+│   ├── notes.md
+│   └── history.json
+├── NextWave/Programming/Python/Unknown/Reverse-a-String/…
+├── Codeforces/Competitive-Programming/Greedy/1800/Watermelon--4A/…
+├── Analytics/
+│   ├── activity/2026/12.json
+│   ├── weekly.json  monthly-progress.json
+│   └── platform-stats.json  subject-stats.json  language-stats.json  difficulty-stats.json
+└── .konteycodey/
+    ├── schema-version.json
+    ├── configuration.json       # non-secret settings
+    └── index.json               # question ID → current path
+```
+
+Change from the PRD example: solutions always sit in `solutions/`, even with one language, so adding a second language never moves the first file. Language is visible in every file name, which covers "organized by language" without duplicating folders.
+
+### Path rules
+
+`<Platform>/<Subject>/<Primary topic>/<Difficulty>/<Question folder>/`
+
+| Segment | Rule |
+|---|---|
+| Platform | `NextWave`, `LeetCode`, `HackerRank`, `CodeChef`, `Codeforces`, or `Other/<label>` |
+| Subject | `DSA`, `Programming`, `Web-Development`, `Backend`, `DBMS`, `AI-ML`, `Mathematics`, `Competitive-Programming`, or a custom subject slug |
+| Primary topic | `topics[0]`, slugged; `General` if none |
+| Difficulty | `Easy`, `Medium`, `Hard`, `Unknown`; `custom` uses the platform label (e.g. `1800`) |
+| Question folder | title slug: ASCII letters/digits kept, others → `-`, collapsed, max 80 chars, Windows-safe; non-Latin titles transliterated where possible, else the platform ID |
+| Collisions | a different question at that path gets `--<platformQuestionId>` (or `--<id prefix>`), recorded in `index.json` |
+
+Path generation will be a pure, unit-tested function (collisions, emoji, long titles, reserved names such as `CON` and `.git`).
+
+## 3. Commit policy
+
+Every commit should mean something in your history. One commit per **learning-record change**, written with the Git Data API (blobs → tree → commit → fast-forward ref), so a question's files land together and a reclassified question moves atomically.
+
+| Change | Commit message |
+|---|---|
+| New question with code | `docs(leetcode): add Two Sum solution` |
+| New question without code | `docs(nextwave): add Python practice question "Reverse a String"` |
+| New language for a question | `docs(leetcode): add C++ solution for Two Sum` |
+| Revision / optimized version | `docs(leetcode): revise Two Sum (Python)` |
+| Attempt recorded | `docs(codeforces): record attempt 2 for Watermelon` |
+| Notes changed | `docs(dsa): update Binary Search notes` |
+| Details changed | `docs(hackerrank): update Employee Salaries details` |
+| Reclassified | `docs(leetcode): move Two Sum to DSA/Hash-Maps` |
+| Activity and stats files | `analytics: update December 2026 coding activity` |
+
+Every commit body ends with a trailer, `Generated-by: konteyCodey`, so the commit log can be rebuilt from the repository on a new device.
+
+Rules that keep commits meaningful:
+
+- **No-op detection.** Before committing, compute each file's Git blob SHA locally and compare it with the remote tree. Unchanged files are left out; if nothing changed, there is no commit.
+- **Coalescing.** Several edits to the same question while it waits in the queue (default 30 s window) become one commit with the most significant message.
+- **Analytics separately and sparingly.** Activity and stats files are regenerated once per sync run and committed only if their content changed.
+- **No padding.** konteyCodey never creates commits to raise counts: no empty commits, no timestamp-only updates, no backdated commits.
+
+## 4. Sync engine
+
+```mermaid
+sequenceDiagram
+  participant UI as Popup / dashboard
+  participant DB as IndexedDB
+  participant BG as Background worker
+  participant GH as GitHub
+  UI->>DB: 1. save locally (sync.state = pending)
+  DB-->>BG: enqueue SyncJob
+  BG->>GH: 2–3. blobs + tree (changed files only) + commit
+  BG->>GH: fast-forward ref (default branch)
+  alt branch moved meanwhile
+    BG->>GH: refetch head, rebuild tree, retry
+  end
+  BG->>GH: GET commit (is the author linked to your account?)
+  BG->>DB: 4. record commit in commit log; sync.state = synced
+  BG->>GH: 5. analytics commit if stats changed
+  DB-->>UI: 6. live queries refresh the dashboard
+```
+
+- **Offline:** jobs wait in IndexedDB; nothing is dropped. The popup shows pending count, last sync time and last error.
+- **Retries:** exponential backoff with jitter (30 s → 1 h). `401` refreshes the token once, then asks you to reconnect. `403`/`429` waits for the rate-limit reset in `X-RateLimit-Reset`. `409`/`422` on the ref retries from the new head.
+- **Duplicates:** the local dedupe key plus `index.json` mean re-capturing a question updates its existing folder.
+
+## 5. Contribution tracking
+
+### Three sources, never mixed
+
+| Source | What it measures | Where it comes from | Exactness |
+|---|---|---|---|
+| **A. GitHub contributions** | what GitHub shows on your profile graph (all repositories) | GraphQL `viewer.contributionsCollection` | GitHub's own numbers |
+| **B. konteyCodey commits** | commits konteyCodey made to your repo, with files and questions | local commit log, from GitHub's API responses | exact |
+| **C. Learning activity** | questions saved/solved, attempts, active minutes | local IndexedDB | exact for what was recorded; time is an estimate |
+
+A solved question is **not** a GitHub contribution. It becomes one only if its sync commit qualifies under GitHub's rules below, and the dashboard says so per commit.
+
+### When a konteyCodey commit counts on your GitHub graph
+
+From GitHub's documentation (read 2026-12-08):
+
+- The commit's email must be connected to your GitHub account, or be your GitHub noreply address. Commits created through the API are authored as the signed-in user by default, and konteyCodey does not override the author.
+- It must be on the repository's **default branch** (or `gh-pages`). Choosing another branch in konteyCodey shows a warning: those commits will not count until merged.
+- Commits in a **fork** do not count. konteyCodey refuses a forked repository as the target.
+- It can take **up to 24 hours** to appear on the graph.
+- In a **private** repository, contributions appear to others only as anonymized counts, and only if you choose to share private contribution counts in your profile settings.
+
+After each commit konteyCodey reads it back and records whether GitHub linked it to your account (`linkedToAccount`). Commits that will not count are flagged with the reason.
+
+### Metrics and formulas
+
+| Metric | Source | Formula |
+|---|---|---|
+| Total commits made by konteyCodey | B | count of commit-log entries (rebuildable from the `Generated-by` trailer) |
+| Contributions attributable to the repository | A | `commitContributionsByRepository` entry for this repo |
+| Total GitHub contributions | A | `contributionCalendar.totalContributions` for the selected year |
+| Private contributions you cannot see listed | A | `restrictedContributionsCount` (shown only if non-zero) |
+| Questions documented | B + local | questions whose `sync.state` is `synced` |
+| Solutions uploaded | B + local | solutions with a remote path |
+| Files created / updated / removed | B | sums of `filesAdded` / `filesModified` / `filesRemoved` |
+| Daily / weekly / monthly / yearly contributions | A, and separately B | GitHub calendar days; commit log grouped by local date (ISO weeks, Monday start) |
+| Current / longest streak | A, B and C, each separately | consecutive local calendar days with ≥ 1 qualifying event; today without activity does not break a streak until the day ends |
+| Active coding hours | C | Σ `activeSeconds` ÷ 3600, labelled as an estimate |
+
+GraphQL details to confirm when Phase 3 is built (the API is documented but not yet exercised with a GitHub App token): whether a GitHub App user token can read `contributionsCollection`, and what it shows for private repositories. GitHub's schema notes that private contributions are included only with the `read:user` OAuth scope. Until that is confirmed, source A is labelled "public contributions" and source B still works fully. Contribution snapshots are refreshed at most every 6 hours, since GitHub itself can lag by up to 24.
+
+### Contribution dashboard (Phase 4)
+
+- **Heatmap** with a source switch: *GitHub contributions* (A) · *konteyCodey commits* (B) · *Coding activity* (C: questions solved, active minutes or attempts). The legend always names the source.
+- **Tiles:** total commits (B), GitHub contributions this year (A), questions documented, solutions uploaded, active coding hours (C), current and longest streak (with the source shown).
+- **Progress charts:** daily and monthly bars per source.
+- **Repository stats:** files created/updated/removed, commits by type (question / analytics / readme), last commit link.
+- **Sync status:** connected repo and branch, queue size, last sync, last error, rate-limit remaining, commits that will not count and why.
+
+### Data model additions (schema v2, Phase 3)
+
+```text
+githubCommits:          sha (PK), repo, branch, onDefaultBranch, kind (question|analytics|readme|config),
+                        message, committedAt (UTC), questionIds[], filesAdded[], filesModified[],
+                        filesRemoved[], linkedToAccount (true|false|null)
+contributionSnapshots:  id = "<login>:<year>" (PK), fetchedAt, totalContributions,
+                        days[{date, count}], totalCommitContributions,
+                        repoCommitContributions, restrictedContributionsCount
+```
+
+Both tables are included in backups from backup `formatVersion` 2.
