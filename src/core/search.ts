@@ -9,6 +9,7 @@ import type { Question } from './model';
 import { PLATFORM_NAMES } from '../platforms/registry';
 import { languageName, subjectName, type NormalizedDifficulty, type SubmissionStatus } from './taxonomy';
 import { normalizeTitle } from './identity';
+import { dayKey } from './analytics';
 
 export interface QuestionFilters {
   platformId?: string;
@@ -18,6 +19,21 @@ export interface QuestionFilters {
   language?: string;
   status?: SubmissionStatus;
   syncState?: Question['sync']['state'];
+  /** Which date `from`/`to` apply to. Defaults to `saved`. */
+  dateField?: DateField;
+  /** First local day included (YYYY-MM-DD). */
+  from?: string;
+  /** Last local day included (YYYY-MM-DD). */
+  to?: string;
+}
+
+export const DATE_FIELDS = ['saved', 'solved', 'updated'] as const;
+export type DateField = (typeof DATE_FIELDS)[number];
+export const DATE_FIELD_LABELS: Record<DateField, string> = { saved: 'Saved', solved: 'Solved', updated: 'Updated' };
+
+/** The date a range filter looks at. Questions without a solve date never match a solved-date range. */
+function dateOf(q: Question, field: DateField): string | null {
+  return field === 'solved' ? q.solvedAt : field === 'updated' ? q.updatedAt : q.createdAt;
 }
 
 export const SORT_KEYS = ['relevance', 'updated', 'created', 'solved', 'title', 'difficulty', 'time'] as const;
@@ -97,6 +113,13 @@ export function matchesFilters(q: Question, filters: QuestionFilters = {}): bool
   if (filters.language && !q.languages.includes(filters.language)) return false;
   if (filters.status && q.status !== filters.status) return false;
   if (filters.syncState && q.sync.state !== filters.syncState) return false;
+  if (filters.from || filters.to) {
+    const iso = dateOf(q, filters.dateField ?? 'saved');
+    if (!iso) return false;
+    const day = dayKey(iso);
+    if (filters.from && day < filters.from) return false;
+    if (filters.to && day > filters.to) return false;
+  }
   return true;
 }
 

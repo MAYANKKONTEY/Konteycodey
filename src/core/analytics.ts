@@ -210,7 +210,8 @@ export interface BreakdownRow {
   lastActivity: string | null;
 }
 
-function keysOf(q: Question, dim: Dimension): string[] {
+/** The groups a question falls under for one dimension. */
+export function keysOf(q: Question, dim: Dimension): string[] {
   switch (dim) {
     case 'platform':
       return [q.platformId === 'other' && q.platformLabel ? `other:${q.platformLabel}` : q.platformId];
@@ -270,6 +271,79 @@ export function breakdown(input: Pick<AnalyticsInput, 'questions' | 'attempts'>,
     })
     .sort((a, b) => b.questions - a.questions || a.label.localeCompare(b.label));
 }
+
+// ---------------------------------------------------------------------------
+// Drill-down: one platform, subject, topic, language or difficulty
+// ---------------------------------------------------------------------------
+
+/**
+ * The part of the library that belongs to one group. Attempts, events and
+ * reviews follow their question; tracker sessions count only when they are
+ * linked to a saved question in the group.
+ */
+export function sliceFor(input: AnalyticsInput, dim: Dimension, key: string): AnalyticsInput {
+  const questions = input.questions.filter((q) => keysOf(q, dim).includes(key));
+  const ids = new Set(questions.map((q) => q.id));
+  return {
+    questions,
+    attempts: input.attempts.filter((a) => ids.has(a.questionId)),
+    sessions: input.sessions.filter((s) => s.questionId !== null && ids.has(s.questionId)),
+    events: input.events.filter((e) => ids.has(e.questionId)),
+    reviews: input.reviews.filter((r) => ids.has(r.questionId)),
+  };
+}
+
+/** The last `count` calendar months ending with the month of `today`, oldest first, as YYYY-MM. */
+export function lastMonths(today: string, count: number): string[] {
+  const d = parseDayKey(today);
+  const out: string[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
+    out.push(`${m.getFullYear()}-${pad(m.getMonth() + 1)}`);
+  }
+  return out;
+}
+
+/** Monthly totals for the last `count` months, zero-filled. */
+export function monthlyProgress(input: AnalyticsInput, today: string, count = 12): DayActivity[] {
+  const byMonth = new Map(rollup(dailyActivity(input).values(), 'month').map((d) => [d.date, d]));
+  return lastMonths(today, count).map((k) => byMonth.get(k) ?? emptyDay(k));
+}
+
+export interface StatusCount {
+  status: Question['status'];
+  count: number;
+}
+
+/** Questions per recorded outcome, most common first. Unknown stays unknown. */
+export function statusCounts(questions: readonly Question[]): StatusCount[] {
+  const m = new Map<Question['status'], number>();
+  for (const q of questions) m.set(q.status, (m.get(q.status) ?? 0) + 1);
+  return [...m].map(([status, count]) => ({ status, count })).sort((a, b) => b.count - a.count);
+}
+
+export interface PractisedTopics {
+  most: BreakdownRow[];
+  /** Topics with the least practice. Empty when there are too few topics to say. */
+  least: BreakdownRow[];
+}
+
+/**
+ * Most and least practised topics. Practice is measured by questions, then
+ * tracked time. "(no topic)" is left out: it is a gap, not a topic.
+ */
+export function practisedTopics(input: Pick<AnalyticsInput, 'questions' | 'attempts'>, n = 5): PractisedTopics {
+  const rows = breakdown(input, 'topic')
+    .filter((r) => r.key !== '(no topic)')
+    .sort((a, b) => b.questions - a.questions || b.activeSeconds - a.activeSeconds || a.label.localeCompare(b.label));
+  if (rows.length === 0) return { most: [], least: [] };
+  const most = rows.slice(0, n);
+  const rest = rows.slice(most.length);
+  return { most, least: rest.slice(-n).reverse() };
+}
+
+/** Accepted submissions among recorded attempts (a question accepted twice counts twice). */
+export const acceptedSubmissions = (attempts: readonly Attempt[]) => attempts.filter((a) => a.status === 'accepted').length;
 
 // ---------------------------------------------------------------------------
 // GitHub commit log (source B)
@@ -372,6 +446,6 @@ export function practisedByDay(input: AnalyticsInput): Map<string, number> {
   for (const q of input.questions) if (q.status === 'accepted') add(q.solvedAt, q.dedupeKey);
   for (const a of input.attempts) add(a.submittedAt ?? a.createdAt, keyOf.get(a.questionId) ?? a.questionId);
   for (const r of input.reviews) add(r.reviewedAt, keyOf.get(r.questionId) ?? r.questionId);
-  for (const s of input.sessions) add(s.startedAt, s.pageKey);
+  for (const s of input.sessions) add(s.startedAt, (s.questionId && keyOf.get(s.questionId)) || s.pageKey);
   return new Map([...sets].map(([d, s]) => [d, s.size]));
 }

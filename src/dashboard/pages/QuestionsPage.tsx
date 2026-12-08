@@ -3,7 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDuration, formatLocalDate } from '../../core/format';
 import type { Question } from '../../core/model';
 import { PLATFORM_IDS } from '../../core/model';
-import { paginate, searchQuestions, SORT_KEYS, type QuestionFilters, type SortKey } from '../../core/search';
+import { DATE_FIELD_LABELS, DATE_FIELDS, paginate, searchQuestions, SORT_KEYS, type DateField, type QuestionFilters, type SortKey } from '../../core/search';
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const dayParam = (v: string | null) => (v && DAY_RE.test(v) ? v : undefined);
 import {
   DIFFICULTY_LABELS,
   languageName,
@@ -50,6 +53,10 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const query = params.get('q') ?? '';
+  const from = dayParam(params.get('from'));
+  const to = dayParam(params.get('to'));
+  const dateParam = params.get('date');
+  const dateField: DateField = DATE_FIELDS.includes(dateParam as DateField) ? (dateParam as DateField) : 'saved';
   const filters: QuestionFilters = {
     platformId: params.get('platform') ?? undefined,
     subject: params.get('subject') ?? undefined,
@@ -58,6 +65,9 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
     status: (params.get('status') as SubmissionStatus | null) ?? undefined,
     topic: params.get('topic') ?? undefined,
     syncState: (params.get('sync') as Question['sync']['state'] | null) ?? undefined,
+    dateField: from || to ? dateField : undefined,
+    from,
+    to,
   };
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [exporting, setExporting] = useState(false);
@@ -203,6 +213,43 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
                 options={SUBMISSION_STATUSES.map((s) => [s, STATUS_LABELS[s]])} />
               <FilterSelect label="GitHub" value={filters.syncState} onChange={(v) => update({ sync: v })}
                 options={(Object.keys(SYNC_LABELS) as Array<Question['sync']['state']>).map((k) => [k, SYNC_LABELS[k]])} />
+              <fieldset className="flex items-center gap-1.5 text-xs text-muted">
+                <legend className="sr-only">Date range</legend>
+                <Select
+                  aria-label="Date to filter by"
+                  value={dateField}
+                  onChange={(e) => update({ date: e.target.value === 'saved' ? undefined : e.target.value })}
+                  className="w-auto"
+                >
+                  {DATE_FIELDS.map((f) => (
+                    <option key={f} value={f}>
+                      {DATE_FIELD_LABELS[f]}
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  type="date"
+                  aria-label="From date"
+                  value={from ?? ''}
+                  max={to}
+                  onChange={(e) => update({ from: e.target.value || undefined })}
+                  className="w-auto"
+                />
+                <span aria-hidden="true">–</span>
+                <Input
+                  type="date"
+                  aria-label="To date"
+                  value={to ?? ''}
+                  min={from}
+                  onChange={(e) => update({ to: e.target.value || undefined })}
+                  className="w-auto"
+                />
+                {(from || to) && (
+                  <Button size="sm" onClick={() => update({ from: undefined, to: undefined, date: undefined })} aria-label="Clear date range">
+                    ×
+                  </Button>
+                )}
+              </fieldset>
               {filters.topic && (
                 <Button size="sm" onClick={() => update({ topic: undefined })} aria-label={`Remove topic filter ${filters.topic}`}>
                   Topic: {filters.topic} ×

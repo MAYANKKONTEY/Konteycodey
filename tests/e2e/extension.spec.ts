@@ -232,7 +232,8 @@ test('dashboard pages show real data only, with chart and table views', async ({
   await expect(page.getByText('Reviewed (good)')).toBeVisible();
 
   await page.goto(page.url().split('#')[0] + '#/overview');
-  await expect(page.getByText('Solved', { exact: true })).toBeVisible();
+  await expect(page.getByText('Accepted submissions')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Time by subject' })).toBeVisible();
   const calendar = page.getByRole('group', { name: /Practice calendar\. 1 active day/ });
   await expect(calendar).toBeVisible();
   await page.getByRole('radio', { name: 'konteyCodey commits' }).click();
@@ -242,12 +243,35 @@ test('dashboard pages show real data only, with chart and table views', async ({
   await shot(page, '07-overview');
   await page.getByRole('button', { name: 'Show table' }).first().click();
   await expect(page.getByRole('columnheader', { name: 'Questions practised' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Solved' }).click();
+  await expect(page.getByRole('columnheader', { name: 'Questions solved' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Active minutes' }).click();
+  await expect(page.getByText('No data yet.')).toBeVisible(); // nothing was timed: no invented minutes
 
   await page.goto(page.url().split('#')[0] + '#/platforms');
   await expect(page.getByRole('heading', { name: 'Platforms', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'NextWave' }).first()).toBeVisible();
   await page.getByRole('radio', { name: 'Success rate' }).click();
   await expect(page.getByText('100%').first()).toBeVisible();
+
+  // Drill-down page for one platform.
+  await page.getByRole('link', { name: 'NextWave' }).first().click();
+  await expect(page.getByRole('heading', { name: 'NextWave', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Outcomes' })).toBeVisible();
+  await expect(page.getByRole('group', { name: /Solved per month for NextWave\. 12 periods, 1 in total/ })).toBeVisible();
+  await shot(page, '11-platform-detail');
+  await page.getByRole('link', { name: /Show the 1 question/ }).click();
+  await expect(page).toHaveURL(/#\/questions\?platform=nextwave$/);
+  await expect(page.getByRole('heading', { name: 'All questions', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Binary Search' })).toBeVisible();
+
+  // Date range: tomorrow onwards matches nothing saved today.
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const day = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  await page.getByLabel('From date').fill(day);
+  await expect(page.getByText('No questions match')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear date range' }).click();
+  await expect(page.getByRole('link', { name: 'Binary Search' })).toBeVisible();
 
   await page.goto(page.url().split('#')[0] + '#/activity');
   await expect(page.getByRole('group', { name: /Solved per day/ })).toBeVisible();
