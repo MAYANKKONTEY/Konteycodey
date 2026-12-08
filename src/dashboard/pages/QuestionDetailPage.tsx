@@ -18,6 +18,7 @@ import { repoUrl, useGithub } from '../../ui/useGithub';
 import { useSettings } from '../../ui/useSettings';
 import { OUTCOME_HINTS, OUTCOME_LABELS } from './AnalyticsPage';
 import { PLATFORM_NAMES } from '../../platforms/registry';
+import { QuestionAiCard } from '../ai';
 import {
   Badge,
   Button,
@@ -141,6 +142,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
           )}
           <SolutionsCard question={q} solutions={solutions ?? []} />
           <NotesCard question={q} />
+          <QuestionAiCard question={q} solutions={solutions ?? []} attempts={attempts ?? []} platformName={platform} />
           <AttemptsCard attempts={attempts ?? []} />
           <Card className="p-5">
             <SectionTitle description="Append-only: every change to this question, oldest at the bottom.">History</SectionTitle>
