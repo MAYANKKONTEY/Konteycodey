@@ -1,0 +1,35 @@
+{
+ "status": "success",
+ "problem_code": "FLOW001",
+ "problem_name": "Add Two Numbers",
+ "category_name": "school",
+ "body": "<blockquote><em>Welcome! This is a tutorial problem to help you solve a problem on CodeChef. You can find the tutorial over <a href=\"https://blog.codechef.com/2021/06/17/get-started-with-coding-tutorial-for-a-simple-addition-problem/?utm_source=codechef&utm_medium=problem-page&utm_campaign=FLOW001\">here</a></em></blockquote>\n\n<h3>Problem Statement</h3>\n<blockquote><em>Every problem starts with a Problem Statement. It tells you in detail about the task to be solved. Usually, although not necessarily, it is accompanied with a story. As a competitive programmer, it is your job to break the problem statement and figure out exactly what it is asking.</em></blockquote>\n<p>\nShivam is the youngest programmer in the world, he is just 12 years old. Shivam is learning programming and today he is writing his first program. \n<br/><br/>\nThe task is very simple: given two integers A and B, write a program to add these two numbers and output it.\n</p>\n\n<h3>Input</h3>\n<blockquote><em>This section tells you the format in which your program should receive the input.</em></blockquote>\n<p> \nThe first line contains an integer <b>T</b>, the total number of test cases. Then follow <b>T</b> lines, each line",
+ "user_tags": [
+  "Implementation"
+ ],
+ "computed_tags": [
+  "Algorithms"
+ ],
+ "difficulty_rating": "400",
+ "date_added": "27-04-2015",
+ "problemComponents": {
+  "constraints": "- $1 \\leq T \\leq 1000$\n- $0 \\leq A, B \\leq 10000$",
+  "constraintsState": true,
+  "subtasks": "",
+  "subtasksState": false,
+  "statement": "Your task is very simple: given two integers $A$ and $B$, write a program to add these two numbers and output the sum.\n\n\n\n",
+  "inputFormat": "- The first line contains an integer $T$, the total number of test cases. \n- Then follow $T$ lines, each line contains two integers, $A$ and $B$.\n",
+  "inputFormatState": true,
+  "outputFormat": "For each test case, add $A$ and $B$ and display the sum in a new line.\n",
+  "outputFormatState": true,
+  "sampleTestCases": [
+   {
+    "id": "1",
+    "input": "3\n1 2\n100 200\n10 40",
+    "output": "3\n300\n50",
+    "explanation": "**Testcase 1:** $1 + 2 = 3$. Hence the first output is $3$.\n\n**Testcase 2:** $100 + 200 = 300$. Hence the second output is $300$.",
+    "isDeleted": false
+   }
+  ]
+ }
+}

@@ -45,6 +45,12 @@ export interface ExtractedQuestion {
   description: string | null;
   platformDifficulty: string | null;
   tags: string[];
+  /** The platform's own grouping (HackerRank track, CodeChef category), if any. */
+  category: string | null;
+  /** True when the platform marks the question as premium/locked. */
+  locked: boolean;
+  /** Which public endpoint the data came from (shown to the user). */
+  source: string;
 }
 
 export interface ExtractedSubmission {

@@ -18,6 +18,7 @@ import {
   SUBMISSION_STATUSES,
 } from './taxonomy';
 
+/** Version of the Question record shape (unchanged since v1). */
 export const SCHEMA_VERSION = 1 as const;
 
 export const PLATFORM_IDS = ['nextwave', 'leetcode', 'hackerrank', 'codechef', 'codeforces', 'other'] as const;
@@ -153,7 +154,7 @@ export const SOLUTION_ORIGIN_LABELS: Record<SolutionOrigin, string> = {
   ai_generated: 'AI-generated',
 };
 
-/** One recorded attempt (Phase 2 adapters; never fabricated). */
+/** One recorded attempt (tracker, platform import or manual entry; never fabricated). */
 export const AttemptSchema = z.object({
   id: z.string().min(1),
   questionId: z.string().min(1),
@@ -163,20 +164,38 @@ export const AttemptSchema = z.object({
   code: nullableText,
   activeSeconds: z.number().int().min(0).nullable(),
   provenance: ProvenanceSchema,
+  /** The platform's own submission ID, when known (makes imports idempotent). */
+  externalId: nullableText.default(null),
+  /** The platform's verdict text, verbatim (e.g. Codeforces `WRONG_ANSWER`). */
+  platformVerdict: nullableText.default(null),
   submittedAt: isoDate.nullable(),
   createdAt: isoDate,
 });
 export type Attempt = z.infer<typeof AttemptSchema>;
 
-/** A contiguous stretch of time on one question page (Phase 2 tracker). */
+/**
+ * A contiguous stretch of time on one question page (PRD §6).
+ *
+ * Sessions are keyed by `pageKey` (the same identity as a question's
+ * `dedupeKey`) so time spent before a question is saved is not lost: when
+ * the question is saved, matching sessions are linked to it.
+ */
 export const ActivitySessionSchema = z.object({
   id: z.string().min(1),
-  questionId: z.string().min(1),
+  pageKey: z.string().min(1),
+  questionId: nullableText,
   platformId: PlatformIdSchema,
+  url: nullableText,
+  title: nullableText,
   startedAt: isoDate,
+  lastSeenAt: isoDate,
   endedAt: isoDate.nullable(),
+  /** Seconds the page was visible, focused and recently used. An estimate. */
   activeSeconds: z.number().int().min(0),
+  /** Wall-clock seconds the page was open. */
   elapsedSeconds: z.number().int().min(0),
+  /** `auto` = question page detected from the URL; `manual` = started from the popup. */
+  trigger: z.enum(['auto', 'manual']),
 });
 export type ActivitySession = z.infer<typeof ActivitySessionSchema>;
 
@@ -202,3 +221,107 @@ export function emptyNotes(): LearningNotes {
 export function localOnlySync(): SyncInfo {
   return { state: 'local_only', remotePath: null, lastSyncedAt: null, lastError: null };
 }
+
+// ---------------------------------------------------------------------------
+// Schema v2 (Phase 2–7): history, reviews, capture drafts, GitHub records.
+// ---------------------------------------------------------------------------
+
+export const QUESTION_EVENT_KINDS = [
+  'created',
+  'imported',
+  'status_changed',
+  'revision_status_changed',
+  'solution_added',
+  'notes_updated',
+  'details_updated',
+  'attempt_recorded',
+  'reviewed',
+] as const;
+export type QuestionEventKind = (typeof QUESTION_EVENT_KINDS)[number];
+
+/** Append-only history of a question (synced as `history.json`). */
+export const QuestionEventSchema = z.object({
+  id: z.string().min(1),
+  questionId: z.string().min(1),
+  at: isoDate,
+  kind: z.enum(QUESTION_EVENT_KINDS),
+  from: nullableText,
+  to: nullableText,
+  /** `import` when a platform import caused the change (not practice on that day). */
+  via: z.enum(['import']).nullable().default(null),
+});
+export type QuestionEvent = z.infer<typeof QuestionEventSchema>;
+
+export const REVIEW_OUTCOMES = ['again', 'hard', 'good', 'easy'] as const;
+export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
+
+/** One spaced-repetition review (PRD §10 feature 4). */
+export const ReviewSchema = z.object({
+  id: z.string().min(1),
+  questionId: z.string().min(1),
+  reviewedAt: isoDate,
+  outcome: z.enum(REVIEW_OUTCOMES),
+});
+export type Review = z.infer<typeof ReviewSchema>;
+
+/**
+ * Data captured from a page or an import, waiting for the user's review
+ * in the capture form. Nothing becomes a question until the user saves.
+ */
+export const CaptureDraftSchema = z.object({
+  id: z.string().min(1),
+  createdAt: isoDate,
+  url: nullableText,
+  title: nullableText,
+  code: nullableText,
+  language: nullableText,
+  /** Which editor library the code was read from, if any. */
+  editor: nullableText,
+});
+export type CaptureDraft = z.infer<typeof CaptureDraftSchema>;
+
+export const COMMIT_KINDS = ['question', 'analytics', 'readme', 'config', 'removal'] as const;
+
+/** A commit konteyCodey made (source B in docs/04-github.md). */
+export const GithubCommitSchema = z.object({
+  sha: z.string().min(7),
+  repo: z.string().min(3),
+  branch: z.string().min(1),
+  onDefaultBranch: z.boolean(),
+  kind: z.enum(COMMIT_KINDS),
+  message: z.string(),
+  htmlUrl: nullableText,
+  committedAt: isoDate,
+  questionIds: z.array(z.string()),
+  filesAdded: z.array(z.string()),
+  filesModified: z.array(z.string()),
+  filesRemoved: z.array(z.string()),
+  /** Whether GitHub linked the commit author to the signed-in account; null = not checked yet. */
+  linkedToAccount: z.boolean().nullable(),
+});
+export type GithubCommit = z.infer<typeof GithubCommitSchema>;
+
+/** GitHub's own contribution numbers for one year (source A). */
+export const ContributionSnapshotSchema = z.object({
+  id: z.string().min(1),
+  login: z.string().min(1),
+  year: z.number().int(),
+  fetchedAt: isoDate,
+  totalContributions: z.number().int().min(0),
+  totalCommitContributions: z.number().int().min(0),
+  restrictedContributionsCount: z.number().int().min(0),
+  repoCommitContributions: z.number().int().min(0).nullable(),
+  days: z.array(z.object({ date: z.string(), count: z.number().int().min(0) })),
+});
+export type ContributionSnapshot = z.infer<typeof ContributionSnapshotSchema>;
+
+/** A question folder to delete from GitHub (the user chose to remove it there too). */
+export const RemoteDeletionSchema = z.object({
+  id: z.string().min(1),
+  questionId: z.string().min(1),
+  remotePath: z.string().min(1),
+  title: z.string(),
+  platformId: PlatformIdSchema,
+  requestedAt: isoDate,
+});
+export type RemoteDeletion = z.infer<typeof RemoteDeletionSchema>;

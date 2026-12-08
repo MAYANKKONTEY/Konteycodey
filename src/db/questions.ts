@@ -1,7 +1,9 @@
 import Dexie from 'dexie';
 import { applyDraft, buildRecords, draftIdentity, type QuestionDraft } from '../core/draft';
+import { diffEvents, event } from '../core/history';
 import { newId } from '../core/identity';
-import type { Question, Solution, SolutionOrigin } from '../core/model';
+import type { Attempt, Question, QuestionEvent, Review, ReviewOutcome, Solution, SolutionOrigin } from '../core/model';
+import type { SubmissionStatus } from '../core/taxonomy';
 import { db } from './database';
 
 export class DuplicateQuestionError extends Error {
@@ -22,6 +24,11 @@ function isConstraintError(e: unknown): boolean {
   return e instanceof Dexie.ConstraintError || (e instanceof Error && e.name === 'ConstraintError');
 }
 
+/** A synced question becomes pending again when its content changes. */
+function markChanged(q: Question): Question['sync'] {
+  return q.sync.state === 'synced' ? { ...q.sync, state: 'pending' } : q.sync;
+}
+
 /** Looks up an existing question with the same identity as the draft. */
 export async function findDuplicate(
   d: Pick<QuestionDraft, 'url' | 'platformId' | 'platformLabel' | 'platformQuestionId' | 'title'>,
@@ -32,15 +39,51 @@ export async function findDuplicate(
   return existing && existing.id !== ignoreId ? existing : undefined;
 }
 
-/** Saves a manually captured question and (optionally) its submitted solution atomically. */
-export async function createQuestion(d: QuestionDraft, now = new Date()): Promise<Question> {
-  const { question, solution } = buildRecords(d, now);
+/**
+ * Links tracker sessions recorded for this page to the question and, unless
+ * the user typed a time, derives `activeSeconds` from them. Must run inside
+ * a transaction that includes `activitySessions` and `questions`.
+ */
+async function linkSessions(q: Question): Promise<Question> {
+  const sessions = await db.activitySessions.where('pageKey').equals(q.dedupeKey).toArray();
+  const unlinked = sessions.filter((s) => s.questionId !== q.id);
+  for (const s of unlinked) await db.activitySessions.update(s.id, { questionId: q.id });
+  const linked = await db.activitySessions.where('questionId').equals(q.id).toArray();
+  const total = linked.reduce((n, s) => n + s.activeSeconds, 0);
+  if (total > 0 && q.provenance.activeSeconds !== 'manual') {
+    return { ...q, activeSeconds: total, provenance: { ...q.provenance, activeSeconds: 'derived' } };
+  }
+  return q;
+}
+
+const WRITE_TABLES = () => [db.questions, db.solutions, db.events, db.activitySessions];
+
+export interface CreateOptions {
+  /** `imported` records where the question came from (e.g. "Codeforces API"). */
+  importedFrom?: string;
+}
+
+/** Saves a question and (optionally) its submitted solution atomically. */
+export async function createQuestion(d: QuestionDraft, now = new Date(), opts: CreateOptions = {}): Promise<Question> {
+  const built = buildRecords(d, now);
+  let question = built.question;
+  const ts = now.toISOString();
   try {
-    await db.transaction('rw', db.questions, db.solutions, async () => {
+    await db.transaction('rw', WRITE_TABLES(), async () => {
       const dup = await db.questions.where('dedupeKey').equals(question.dedupeKey).first();
       if (dup) throw new DuplicateQuestionError(dup);
+      question = await linkSessions(question);
       await db.questions.add(question);
-      if (solution) await db.solutions.add(solution);
+      const events: QuestionEvent[] = [
+        opts.importedFrom
+          ? event(question.id, 'imported', ts, null, opts.importedFrom, 'import')
+          : event(question.id, 'created', ts, null, question.status),
+      ];
+      if (built.solution) {
+        await db.solutions.add(built.solution);
+        events.push(event(question.id, 'solution_added', ts, built.solution.language, built.solution.origin));
+      }
+      await db.events.bulkAdd(events);
     });
   } catch (e) {
     if (e instanceof DuplicateQuestionError) throw e;
@@ -55,13 +98,33 @@ export async function createQuestion(d: QuestionDraft, now = new Date()): Promis
 
 /** Updates question metadata. Solutions are untouched. */
 export async function updateQuestion(id: string, d: QuestionDraft, now = new Date()): Promise<Question> {
-  return db.transaction('rw', db.questions, async () => {
+  return db.transaction('rw', WRITE_TABLES(), async () => {
     const existing = await db.questions.get(id);
     if (!existing) throw new NotFoundError('Question');
-    const next = applyDraft(existing, d, now);
+    let next = applyDraft(existing, d, now);
     const dup = await db.questions.where('dedupeKey').equals(next.dedupeKey).first();
     if (dup && dup.id !== id) throw new DuplicateQuestionError(dup);
+    next = await linkSessions(next);
     await db.questions.put(next);
+    await db.events.bulkAdd(diffEvents(existing, next, now.toISOString()));
+    return next;
+  });
+}
+
+/** Applies a partial change (e.g. revision status) and records history. */
+export async function patchQuestion(
+  id: string,
+  patch: Partial<Pick<Question, 'revisionStatus' | 'status' | 'solvedAt' | 'notes' | 'attemptCount'>>,
+  now = new Date(),
+  via: QuestionEvent['via'] = null,
+): Promise<Question> {
+  return db.transaction('rw', db.questions, db.events, async () => {
+    const existing = await db.questions.get(id);
+    if (!existing) throw new NotFoundError('Question');
+    const ts = now.toISOString();
+    const next: Question = { ...existing, ...patch, updatedAt: ts, sync: markChanged(existing) };
+    await db.questions.put(next);
+    await db.events.bulkAdd(diffEvents(existing, next, ts, via));
     return next;
   });
 }
@@ -90,31 +153,127 @@ export async function addSolution(questionId: string, input: NewSolution, now = 
     submittedAt: input.origin === 'submitted' ? ts : null,
     createdAt: ts,
   };
-  await db.transaction('rw', db.questions, db.solutions, async () => {
+  await db.transaction('rw', db.questions, db.solutions, db.events, async () => {
     const q = await db.questions.get(questionId);
     if (!q) throw new NotFoundError('Question');
     await db.solutions.add(solution);
     const languages = q.languages.includes(input.language) ? q.languages : [...q.languages, input.language];
-    await db.questions.update(questionId, {
-      languages,
-      updatedAt: ts,
-      sync: q.sync.state === 'synced' ? { ...q.sync, state: 'pending' } : q.sync,
-    });
+    await db.questions.update(questionId, { languages, updatedAt: ts, sync: markChanged(q) });
+    await db.events.add(event(questionId, 'solution_added', ts, input.language, input.origin));
   });
   return solution;
 }
 
-/** Deletes a question and everything that belongs to it. */
-export async function deleteQuestion(id: string): Promise<void> {
-  await db.transaction('rw', [db.questions, db.solutions, db.attempts, db.activitySessions, db.syncJobs], async () => {
-    await Promise.all([
-      db.solutions.where('questionId').equals(id).delete(),
-      db.attempts.where('questionId').equals(id).delete(),
-      db.activitySessions.where('questionId').equals(id).delete(),
-      db.syncJobs.where('questionId').equals(id).delete(),
-    ]);
-    await db.questions.delete(id);
+export interface NewAttempt {
+  status: SubmissionStatus;
+  language: string | null;
+  code?: string | null;
+  submittedAt: string | null;
+  externalId?: string | null;
+  platformVerdict?: string | null;
+  activeSeconds?: number | null;
+  provenance: Attempt['provenance'];
+}
+
+/**
+ * Appends attempts, skipping any whose `externalId` is already stored, so a
+ * platform import can run repeatedly without duplicating history. Attempts
+ * are numbered in `submittedAt` order. Returns the attempts that were added.
+ */
+export async function recordAttempts(questionId: string, inputs: readonly NewAttempt[], now = new Date()): Promise<Attempt[]> {
+  const ts = now.toISOString();
+  return db.transaction('rw', db.questions, db.attempts, db.events, async () => {
+    const q = await db.questions.get(questionId);
+    if (!q) throw new NotFoundError('Question');
+    const existing = await db.attempts.where('questionId').equals(questionId).toArray();
+    const known = new Set(existing.map((a) => a.externalId).filter(Boolean));
+    const fresh = inputs
+      .filter((a) => !a.externalId || !known.has(a.externalId))
+      .slice()
+      .sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''));
+    if (fresh.length === 0) return [];
+    let n = existing.reduce((m, a) => Math.max(m, a.attemptNumber), 0);
+    const added: Attempt[] = fresh.map((a) => ({
+      id: newId(),
+      questionId,
+      attemptNumber: ++n,
+      status: a.status,
+      language: a.language,
+      code: a.code ?? null,
+      activeSeconds: a.activeSeconds ?? null,
+      provenance: a.provenance,
+      externalId: a.externalId ?? null,
+      platformVerdict: a.platformVerdict ?? null,
+      submittedAt: a.submittedAt,
+      createdAt: ts,
+    }));
+    await db.attempts.bulkAdd(added);
+    // The attempt's own date is in the attempt; this event only records when it was added.
+    await db.events.bulkAdd(
+      added.map((a) => event(questionId, 'attempt_recorded', ts, String(a.attemptNumber), a.status, a.provenance === 'extracted' ? 'import' : null)),
+    );
+    const firstAttempt = [...existing, ...added].map((a) => a.submittedAt).filter((x): x is string => !!x).sort()[0] ?? null;
+    await db.questions.update(questionId, {
+      attemptedAt: q.attemptedAt ?? firstAttempt,
+      updatedAt: ts,
+      sync: markChanged(q),
+    });
+    return added;
   });
+}
+
+export function listAttempts(questionId: string): Promise<Attempt[]> {
+  return db.attempts.where('questionId').equals(questionId).sortBy('attemptNumber');
+}
+
+export function listEvents(questionId: string): Promise<QuestionEvent[]> {
+  return db.events.where('questionId').equals(questionId).sortBy('at');
+}
+
+/** Records a spaced-repetition review. Does not touch GitHub sync state. */
+export async function addReview(questionId: string, outcome: ReviewOutcome, now = new Date()): Promise<Review> {
+  const review: Review = { id: newId(), questionId, reviewedAt: now.toISOString(), outcome };
+  await db.transaction('rw', db.reviews, db.events, async () => {
+    await db.reviews.add(review);
+    await db.events.add(event(questionId, 'reviewed', review.reviewedAt, null, outcome));
+  });
+  return review;
+}
+
+export interface DeleteOptions {
+  /** Also delete the question's folder from the GitHub repository on the next sync. */
+  removeFromGitHub?: boolean;
+}
+
+/** Deletes a question and everything that belongs to it. */
+export async function deleteQuestion(id: string, opts: DeleteOptions = {}, now = new Date()): Promise<void> {
+  await db.transaction(
+    'rw',
+    [db.questions, db.solutions, db.attempts, db.activitySessions, db.syncJobs, db.events, db.reviews, db.remoteDeletions],
+    async () => {
+      const q = await db.questions.get(id);
+      if (q && opts.removeFromGitHub && q.sync.remotePath) {
+        await db.remoteDeletions.add({
+          id: newId(),
+          questionId: id,
+          remotePath: q.sync.remotePath,
+          title: q.title,
+          platformId: q.platformId,
+          requestedAt: now.toISOString(),
+        });
+      }
+      await Promise.all([
+        db.solutions.where('questionId').equals(id).delete(),
+        db.attempts.where('questionId').equals(id).delete(),
+        // Time stays in activity history, detached from the deleted question.
+        db.activitySessions.where('questionId').equals(id).modify({ questionId: null }),
+        db.syncJobs.where('questionId').equals(id).delete(),
+        db.events.where('questionId').equals(id).delete(),
+        db.reviews.where('questionId').equals(id).delete(),
+      ]);
+      await db.questions.delete(id);
+    },
+  );
 }
 
 export function getQuestion(id: string): Promise<Question | undefined> {
