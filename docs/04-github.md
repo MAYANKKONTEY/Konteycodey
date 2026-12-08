@@ -17,11 +17,12 @@ Local IndexedDB stays the working copy and the offline queue. GitHub is the perm
 
 | Learning data | File |
 |---|---|
-| Question details, platform, subject, topics, difficulty (platform + normalized), status, dates, time spent, attempts count, complexity, company tags, revision status, field sources | `<question>/metadata.json` |
+| Question details, platform, subject, topics, difficulty (platform + normalized), status, dates, time spent, attempts count, complexity, company tags, revision status, field sources; related concepts, assignment and part, and time to first solve (marked `derived`) when known | `<question>/metadata.json` |
 | Original submitted solution per language | `<question>/solutions/<language>.<ext>` (never rewritten) |
 | Later revisions / optimized versions | `<question>/solutions/<language>.revision-<n>.<ext>` |
+| Code the AI assistant suggested, only if you chose to save it | `<question>/solutions/<language>.ai-<n>.<ext>` (never named like your own code) |
 | Failed and successful attempts the platform showed | `<question>/attempts/attempt-<nnn>.json` |
-| Approach, explanation, mistakes, concepts learned, other notes | `<question>/notes.md` |
+| Your answers to the learning-note prompts (problem, initial approach, mistakes, why it failed, correct approach, explanation, concepts, what you learned, can you solve it again, other notes) | `<question>/notes.md` |
 | Revision history (status changes over time) | `<question>/history.json` (append-only) + Git history |
 | Questions opened but not solved (Phase 2 tracker) | listed in the daily activity file; get their own folder once you save them |
 | Daily, weekly and monthly activity | `Analytics/activity/<yyyy>/<mm>.json` (one row per day), `Analytics/weekly.json`, `Analytics/monthly-progress.json` |
@@ -35,7 +36,9 @@ Your new requirement (store notes and mistakes on GitHub) and PRD §11 (do not e
 - **Private repo (recommended default):** everything is synced, notes included.
 - **Public repo:** the "Learning notes" option starts **off** and shows a warning; turn it on only if you want notes public. If it is off, `notes.md` is skipped; everything else is synced.
 - **Problem statements** (the platform's own text) are **not** published by default, because most platforms' terms do not allow republishing their content. An option on the GitHub page turns them on.
-- Tokens, settings that identify you and local-only fields are never committed.
+- Tokens, the Anthropic API key, settings that identify you and local-only fields are never committed.
+- Answers from the optional AI assistant are never committed; they stay in the browser.
+- New `metadata.json` keys (`concepts`, `assignment`, `firstSolve`) are written only when they have a value, so existing questions produce no commit after an upgrade.
 
 ## 2. Repository layout
 
@@ -199,10 +202,19 @@ Both tables are included in backups from backup `formatVersion` 2.
 | Part | Code | Verified how |
 |---|---|---|
 | Connect: optional host permission, fine-grained token or device flow (your own GitHub App's client ID), repository/branch/folder choice, push-permission check | `src/github/auth.ts`, `src/dashboard/pages/GitHubPage.tsx` | Unit tests for the device-flow states; the UI's permission step in E2E. Not run against github.com. |
-| Sync engine: Git Data API commits, blob-SHA no-op detection, fast-forward retry, empty-repository bootstrap, moves, removals, backoff | `src/github/engine.ts`, `client.ts` | Unit tests against an in-memory fake of the GitHub REST API (`tests/unit/fake-github.ts`). Not run against github.com. |
+| Sync engine: Git Data API commits, blob-SHA no-op detection, fast-forward retry, empty-repository bootstrap, moves, removals, backoff | `src/github/engine.ts`, `client.ts` | Unit tests against an in-memory fake of the GitHub REST API (`tests/unit/fake-github.ts`). A live test against github.com exists (`npm run test:live`, below) but has **not been run** from this project: it needs your token. |
 | Commit messages, paths, rendered files | `commit-message.ts`, `paths.ts`, `render.ts` | Unit tests; blob SHA checked against `git hash-object`. |
 | Analytics files, heatmap SVGs, portfolio README | `repo-analytics.ts` | Unit tests. |
 | Contribution snapshot (GraphQL) | `contributions.ts` | Unit test with a recorded-shape response. Not run against github.com. |
 | Contribution dashboard, commit log | `GitHubPage.tsx`, `OverviewPage.tsx` | E2E for page rendering; numbers come only from the commit log and snapshots. |
 
 Retargeting: when the repository, branch or folder changes, every question is queued again for the new target and pending removals for the old one are dropped (`setSyncTarget`). Changing what is published (notes, statements) re-checks every synced question; only files that actually change are committed.
+
+### Live test against github.com
+
+```bash
+KC_LIVE_REPO=owner/repo KC_LIVE_TOKEN=<fine-grained token> npm run test:live
+```
+
+Without `KC_LIVE_WRITE=1` it is a dry run: real reads of your repository, and the write requests the engine would send are built and checked but never sent. With `KC_LIVE_WRITE=1` it writes only to a temporary branch `konteycodey-live-test-<time>` inside a `konteycodey-live-test/` folder and deletes the branch afterwards; commits there never count as contributions. The token needs Contents read/write on that repository only.
+

@@ -53,6 +53,18 @@ Tokens are not encrypted at rest. A key stored next to them would add nothing; a
 
 **Disconnect** deletes the token and connection settings locally, removes the optional GitHub host permissions, and links to the page where you revoke the token on GitHub (fine-grained tokens, or Authorized GitHub Apps). Revoking through the API needs the client secret, so the extension cannot do it without a server; the UI says so. Requests to GitHub are sent with `credentials: 'omit'`, so your github.com browser session is never used.
 
+## Optional AI assistant (your own Anthropic API key)
+
+Off by default. The rest of konteyCodey never needs it.
+
+- **Key storage**: the key goes into the same `secrets` table as the GitHub token (extension IndexedDB, unreadable by content scripts), never into `chrome.storage`, settings, backups, exports or GitHub. Settings shows only its last four characters. **Remove key** and **Delete everything** delete it. Like the GitHub token it is not encrypted at rest, for the same reason.
+- **Where requests go**: from the dashboard page directly to `https://api.anthropic.com` through the official `@anthropic-ai/sdk` (sent as `Authorization: Bearer`), loaded only when the assistant is used. No konteyCodey server. Anthropic's API answers CORS preflights for any origin, so the extension requests **no** host permission for it; the E2E manifest test asserts that.
+- **What is sent**: only after you press **Send**, and the exact request (instructions and message) can be previewed first. For a question: title, platform, subject, difficulty, topics, URL, the stored statement (if any), the solution you choose, a count of attempts by result with platform verdicts (no attempt code), and your notes **only if you tick the box**. For the weekly review: totals, topic names with their success rates, and mistake-pattern labels — no titles, code, statements or notes. Long fields are capped and the cut is marked.
+- **Prompt injection**: pasted platform text and your code are placed inside tags, the instructions say that this material never changes them, and any occurrence of those tag names inside the material is escaped so it cannot close its section.
+- **Answers**: rendered with the same text-only Markdown renderer as notes (no HTML, `http(s)` links only), always under an *AI-generated* label with the model that wrote it and the date, kept in `aiResults`, never merged into your notes and never synced. Suggested code becomes a solution only if you press *Save code as AI-generated solution*; it is then stored and published as AI-written (`<lang>.ai-<n>.<ext>`).
+- **Declines**: a `refusal` stop reason is shown as declined and nothing from it is kept. Requests to Opus and Sonnet opt into Anthropic's server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`), so a request a safety classifier declines is retried on Anthropic's recommended fallback model; the answer then names that model. Haiku has no server-side fallback.
+- **Cost**: billed to your Anthropic account; Settings explains the model and effort choices.
+
 ## Extension security
 
 - **Permissions**: `unlimitedStorage`, `storage` (non-secret preferences), `alarms` (sync and maintenance timers), host permissions for exactly `learning.ccbp.in`, `leetcode.com`, `www.hackerrank.com`, `www.codechef.com`, `codeforces.com`, and **optional** `api.github.com` / `github.com` requested only when you connect. No `tabs`, no `<all_urls>`, no `cookies`, no `webRequest`, no `scripting`. An E2E test asserts this, checks that content scripts match only those hosts, and checks that the popup cannot see an unsupported site's title.
@@ -64,11 +76,12 @@ Tokens are not encrypted at rest. A key stored next to them would add nothing; a
 - **Content scripts** measure time from input *events* (that input happened, never which keys) plus visibility and focus. Code is read only when you press **Save**, through the editor's public read API (Monaco, CodeMirror 5, Ace) in a small main-world bridge that answers a nonce-tagged request with the text. They never read password fields, cookies or the site's storage, and never click, type or submit.
 - **Platform APIs**: question details and imports use public endpoints with `credentials: 'omit'` (your platform login is never used): LeetCode GraphQL, HackerRank and CodeChef problem JSON, Codeforces `user.status`. Requests are made only when you open the capture form for a recognised question or press Import, and imports pause between requests.
 - **Assessments**: inactive on exam/assessment routes by default (see 01-feasibility.md, R2).
-- **Dependencies**: five runtime packages (`react`, `react-dom`, `dexie`, `dexie-react-hooks`, `zod`); versions pinned by `package-lock.json`.
+- **Dependencies**: six runtime packages (`react`, `react-dom`, `dexie`, `dexie-react-hooks`, `zod`, and `@anthropic-ai/sdk`, which is bundled as a separate chunk loaded only by the optional AI assistant); versions pinned by `package-lock.json`.
 
 ## Privacy
 
 - No analytics, no telemetry, no servers.
 - Data stays in this browser until you connect GitHub, and then goes only to the repository you choose.
+- If you turn on the AI assistant, a request goes to Anthropic only when you press Send, with what the preview showed. Anthropic's handling of API data is governed by your agreement with Anthropic.
 - Notes are synced to your record repository unless you turn that off; for a public repository the option starts off and warns (04-github.md §1). Problem statements are not published unless you turn that on. The portfolio README contains aggregate numbers and links to your question folders, not notes.
 - Export, import and delete-all are available in Settings. A backup file contains your private notes; treat it like a personal document.
