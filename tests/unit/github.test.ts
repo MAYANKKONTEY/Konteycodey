@@ -12,7 +12,7 @@ import { normalizeBaseFolder, questionPath, slugSegment } from '../../src/github
 import { solutionFiles } from '../../src/github/render';
 import { repoAnalyticsFiles } from '../../src/github/repo-analytics';
 import type { GithubConfig } from '../../src/github/store';
-import type { Question, Solution } from '../../src/core/model';
+import { emptyNotes, type Question, type Solution } from '../../src/core/model';
 import { FakeGitHub } from './fake-github';
 import { draft } from './helpers';
 
@@ -185,7 +185,7 @@ describe('sync engine (against an in-memory GitHub)', () => {
     const q2 = await createQuestion(draft({ title: 'Valid Parentheses', notes: { approach: 'stack', mistakes: '', learned: '', general: '' } }));
     await s2.engine().run({ includeAnalytics: false });
     expect([...s2.gh.files().keys()].some((p) => p.endsWith('Valid-Parentheses/notes.md'))).toBe(true);
-    await patchQuestion(q2.id, { notes: { approach: null, mistakes: null, learned: null, general: null } });
+    await patchQuestion(q2.id, { notes: emptyNotes() });
     await s2.engine().run({ includeAnalytics: false });
     expect([...s2.gh.files().keys()].some((p) => p.endsWith('Valid-Parentheses/notes.md'))).toBe(false);
   });

@@ -6,7 +6,7 @@
  * Dates are grouped by the browser's local calendar day. Time is the
  * tracker's estimate (or the user's own entry) and is labelled as such.
  */
-import type { ActivitySession, Attempt, GithubCommit, Question, QuestionEvent, Review } from './model';
+import { NOTE_FIELDS, type ActivitySession, type Attempt, type GithubCommit, type Question, type QuestionEvent, type Review } from './model';
 import { PLATFORM_NAMES } from '../platforms/registry';
 import { DIFFICULTY_LABELS, languageName, subjectName } from './taxonomy';
 
@@ -172,7 +172,7 @@ export interface Totals {
   withNotes: number;
 }
 
-export const hasNotes = (q: Question) => Object.values(q.notes).some((v) => v && v.trim() !== '');
+export const hasNotes = (q: Question) => NOTE_FIELDS.some((f) => (q.notes[f] ?? '').trim() !== '');
 
 export function totals(input: Pick<AnalyticsInput, 'questions' | 'attempts'>): Totals {
   const qs = input.questions;
@@ -344,6 +344,63 @@ export function practisedTopics(input: Pick<AnalyticsInput, 'questions' | 'attem
 
 /** Accepted submissions among recorded attempts (a question accepted twice counts twice). */
 export const acceptedSubmissions = (attempts: readonly Attempt[]) => attempts.filter((a) => a.status === 'accepted').length;
+
+// ---------------------------------------------------------------------------
+// Time to first successful solution (PRD §4.1), derived from records
+// ---------------------------------------------------------------------------
+
+export interface FirstSolve {
+  /** When work on the question first shows in the records. */
+  startedAt: string;
+  /** First accepted submission (or the recorded solve date). */
+  solvedAt: string;
+  /** Wall-clock time between the two. */
+  elapsedSeconds: number;
+  /** Tracked active time before the solve; null when no tracker session is linked. */
+  activeSeconds: number | null;
+  /** Recorded attempts up to and including the first accepted one; null when none were recorded. */
+  attempts: number | null;
+}
+
+/**
+ * Derives the time to the first accepted solution from what was recorded:
+ * tracker sessions, attempts, the attempted date, and the save date when it
+ * came before the solve. Returns null when the question is not solved or
+ * nothing shows work before the solve (for example a question saved as
+ * already solved). An estimate, labelled "derived" wherever it is shown.
+ */
+export function timeToFirstSolve(
+  q: Pick<Question, 'id' | 'status' | 'solvedAt' | 'attemptedAt' | 'createdAt'>,
+  attempts: readonly Attempt[],
+  sessions: readonly ActivitySession[],
+): FirstSolve | null {
+  const mine = attempts.filter((a) => a.questionId === q.id);
+  const at = (a: Attempt) => a.submittedAt ?? a.createdAt;
+  const firstAccepted = mine
+    .filter((a) => a.status === 'accepted')
+    .map(at)
+    .sort()[0];
+  const solvedAt = firstAccepted ?? (q.status === 'accepted' ? q.solvedAt : null);
+  if (!solvedAt) return null;
+  const solveMs = Date.parse(solvedAt);
+  const linked = sessions.filter((s) => s.questionId === q.id && Date.parse(s.startedAt) < solveMs);
+  const evidence = [
+    ...linked.map((s) => s.startedAt),
+    ...mine.map(at),
+    q.attemptedAt,
+    q.createdAt,
+  ].filter((t): t is string => !!t && Date.parse(t) < solveMs);
+  const startedAt = evidence.sort()[0];
+  if (!startedAt) return null;
+  const upTo = mine.filter((a) => Date.parse(at(a)) <= solveMs);
+  return {
+    startedAt,
+    solvedAt,
+    elapsedSeconds: Math.round((solveMs - Date.parse(startedAt)) / 1000),
+    activeSeconds: linked.length ? linked.reduce((n, s) => n + s.activeSeconds, 0) : null,
+    attempts: mine.length ? upTo.length : null,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // GitHub commit log (source B)

@@ -58,7 +58,11 @@ test('manual capture → detail → duplicate detection → search → persisten
   await page.getByLabel('Attempts').fill('3');
   await page.getByLabel('Time spent (minutes)').fill('25');
   await page.getByLabel('Time complexity').fill('O(n)');
-  await page.getByLabel('What I got wrong').fill('Returned values instead of indices on the first try.');
+  await page.getByLabel('What did I get wrong?').fill('Returned values instead of indices on the first try.');
+  await page.getByLabel('What is the correct approach?').fill('One pass with a **hash map**:\n\n- store each value\n- look up `target - x`');
+  await page.getByLabel('Which concepts did I use?').fill('Complement lookup');
+  await page.getByLabel('Which concepts did I use?').press('Enter');
+  await page.getByLabel('Can I solve this again without help?').selectOption('yes');
   await shot(page, '02-capture-form');
   await page.getByRole('button', { name: 'Save question' }).first().click();
 
@@ -68,6 +72,11 @@ test('manual capture → detail → duplicate detection → search → persisten
   await expect(page.getByText('25m')).toBeVisible();
   await expect(page.locator('pre code')).toHaveText(TWO_SUM_CODE, { useInnerText: false });
   await expect(page.getByText('Written by you')).toBeVisible();
+  // Notes render as Markdown (text nodes only), in the order of the prompts.
+  await expect(page.locator('strong', { hasText: 'hash map' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'store each value' })).toBeVisible();
+  await expect(page.getByText('Yes, on my own')).toBeVisible();
+  await expect(page.getByText('Complement lookup').first()).toBeVisible();
 
   // Add a revision; the original submission must stay unchanged and first.
   await page.getByRole('button', { name: 'Add solution' }).click();

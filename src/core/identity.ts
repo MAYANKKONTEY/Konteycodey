@@ -1,4 +1,4 @@
-import type { PlatformId } from './model';
+import type { Assignment, PlatformId } from './model';
 
 /** Random, collision-resistant record ID (crypto.randomUUID is available in MV3 pages and workers). */
 export function newId(): string {
@@ -37,6 +37,16 @@ export interface IdentityInput {
  * The key is stored under a unique index, so the database itself rejects a
  * second record for the same question.
  */
+/**
+ * Key shared by every part of one assignment: same platform (or "other"
+ * label) and the same assignment title, compared like question titles.
+ */
+export function assignmentKey(q: Pick<IdentityInput, 'platformId' | 'platformLabel'> & { assignment: Assignment | null }): string | null {
+  if (!q.assignment) return null;
+  const scope = q.platformId === 'other' && q.platformLabel?.trim() ? `other:${normalizeTitle(q.platformLabel)}` : q.platformId;
+  return `${scope}|${normalizeTitle(q.assignment.title)}`;
+}
+
 export function dedupeKey(input: IdentityInput): string {
   const scope =
     input.platformId === 'other' && input.platformLabel?.trim()

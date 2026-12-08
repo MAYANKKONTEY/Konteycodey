@@ -92,7 +92,8 @@ export interface MistakeInsight {
 export function recurringMistakes(questions: readonly Question[]): MistakeInsight[] {
   const out: MistakeInsight[] = [];
   for (const p of MISTAKE_PATTERNS) {
-    const ids = questions.filter((q) => q.notes.mistakes && p.re.test(q.notes.mistakes)).map((q) => q.id);
+    // "What did I get wrong?" and "Why did my first approach fail?" are both mistake notes.
+    const ids = questions.filter((q) => p.re.test(`${q.notes.mistakes ?? ''}\n${q.notes.whyFailed ?? ''}`)).map((q) => q.id);
     if (ids.length >= MIN_MISTAKE_EVIDENCE) {
       out.push({ id: p.id, label: p.label, questionIds: ids, reason: `Mentioned in your mistake notes on ${ids.length} questions` });
     }

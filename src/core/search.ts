@@ -5,7 +5,7 @@
  * where a full scan is well under a frame. Revisit (e.g. a token index in
  * IndexedDB) if a library grows past ~20k questions.
  */
-import type { Question } from './model';
+import { NOTE_FIELDS, type Question } from './model';
 import { PLATFORM_NAMES } from '../platforms/registry';
 import { languageName, subjectName, type NormalizedDifficulty, type SubmissionStatus } from './taxonomy';
 import { normalizeTitle } from './identity';
@@ -64,7 +64,7 @@ function searchableFields(q: Question): Fields {
     title: normalizeTitle(q.title),
     id: (q.platformQuestionId ?? '').toLowerCase(),
     tags: normalizeTitle(
-      [...q.topics, q.subtopic ?? '', subjectName(q.subject), q.subject, ...q.companyTags].join(' '),
+      [...q.topics, q.subtopic ?? '', subjectName(q.subject), q.subject, ...q.companyTags, ...(q.concepts ?? [])].join(' '),
     ),
     rest: normalizeTitle(
       [
@@ -72,10 +72,9 @@ function searchableFields(q: Question): Fields {
         q.platformLabel ?? '',
         ...q.languages.map(languageName),
         q.platformDifficulty ?? '',
-        q.notes.general ?? '',
-        q.notes.approach ?? '',
-        q.notes.mistakes ?? '',
-        q.notes.learned ?? '',
+        ...NOTE_FIELDS.map((f) => q.notes[f] ?? ''),
+        q.assignment?.title ?? '',
+        q.assignment?.part ?? '',
         q.description ?? '',
       ].join(' '),
     ),

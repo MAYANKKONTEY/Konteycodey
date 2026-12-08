@@ -4,7 +4,9 @@
  * timestamps of the render itself), so re-rendering an unchanged question
  * yields byte-identical files and therefore no commit.
  */
+import { timeToFirstSolve } from '../core/analytics';
 import { describeEvent } from '../core/history';
+import { noteSections } from '../core/notes';
 import type { Attempt, Question, QuestionEvent, Solution } from '../core/model';
 import { PLATFORM_NAMES } from '../platforms/registry';
 import { languageExtension, languageName, STATUS_LABELS, subjectName } from '../core/taxonomy';
@@ -75,17 +77,11 @@ export function solutionFiles(solutions: readonly Solution[]): SolutionFile[] {
 }
 
 function notesMarkdown(q: Question): string | null {
-  const sections: Array<[string, string | null]> = [
-    ['Approach', q.notes.approach],
-    ['Mistakes', q.notes.mistakes],
-    ['What I learned', q.notes.learned],
-    ['Notes', q.notes.general],
-  ];
-  const filled = sections.filter(([, v]) => v && v.trim() !== '');
+  const filled = noteSections(q);
   if (filled.length === 0) return null;
   const lines = [`# ${q.title}`, ''];
   if (q.url) lines.push(`Question: ${q.url}`, '');
-  for (const [h, v] of filled) lines.push(`## ${h}`, '', v!.trim(), '');
+  for (const s of filled) lines.push(`## ${s.heading}`, '', s.body, '');
   if (q.timeComplexity || q.spaceComplexity) {
     lines.push('## Complexity', '');
     if (q.timeComplexity) lines.push(`- Time: ${q.timeComplexity}`);
@@ -101,6 +97,8 @@ export function renderQuestionFiles(b: QuestionBundle, opts: RenderOptions): Map
   const sols = solutionFiles(b.solutions);
   const notes = opts.includeNotes ? notesMarkdown(q) : null;
   const attempts = [...b.attempts].sort((a, c) => a.attemptNumber - c.attemptNumber);
+  // Tracker sessions are not part of the bundle, so active time is left out here.
+  const firstSolve = timeToFirstSolve(q, attempts, []);
 
   files.set(
     'metadata.json',
@@ -120,11 +118,25 @@ export function renderQuestionFiles(b: QuestionBundle, opts: RenderOptions): Map
       subtopic: q.subtopic,
       questionType: q.questionType,
       companyTags: q.companyTags,
+      // Newer fields are written only when set, so existing files do not change (and commit) for nothing.
+      ...(q.concepts?.length ? { concepts: q.concepts } : {}),
+      ...(q.assignment ? { assignment: { title: q.assignment.title, part: q.assignment.part } } : {}),
       difficulty: { platform: q.platformDifficulty, normalized: q.difficulty },
       status: { id: q.status, label: STATUS_LABELS[q.status] },
       languages: q.languages.map((l) => ({ id: l, name: languageName(l) })),
       attempts: { count: q.attemptCount, recorded: attempts.length },
       time: { activeSeconds: q.activeSeconds, source: q.provenance.activeSeconds ?? null },
+      ...(firstSolve
+        ? {
+            firstSolve: {
+              startedAt: firstSolve.startedAt,
+              solvedAt: firstSolve.solvedAt,
+              elapsedSeconds: firstSolve.elapsedSeconds,
+              attempts: firstSolve.attempts,
+              source: 'derived',
+            },
+          }
+        : {}),
       complexity: { time: q.timeComplexity, space: q.spaceComplexity },
       revisionStatus: q.revisionStatus,
       dates: { created: q.createdAt, attempted: q.attemptedAt, solved: q.solvedAt, updated: q.updatedAt },

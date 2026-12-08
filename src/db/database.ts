@@ -1,17 +1,18 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type {
-  ActivitySession,
-  Attempt,
-  CaptureDraft,
-  ContributionSnapshot,
-  GithubCommit,
-  Question,
-  QuestionEvent,
-  RemoteDeletion,
-  Review,
-  Setting,
-  Solution,
-  SyncJob,
+import {
+  emptyNotes,
+  type ActivitySession,
+  type Attempt,
+  type CaptureDraft,
+  type ContributionSnapshot,
+  type GithubCommit,
+  type Question,
+  type QuestionEvent,
+  type RemoteDeletion,
+  type Review,
+  type Setting,
+  type Solution,
+  type SyncJob,
 } from '../core/model';
 
 export const DB_NAME = 'konteycodey';
@@ -86,6 +87,21 @@ export class KonteyDatabase extends Dexie {
             via: null,
           })),
         );
+      });
+    this.version(3)
+      .stores({})
+      .upgrade(async (tx) => {
+        // v3: the full set of learning-note prompts, related concepts, and
+        // links between the parts of an assignment. Nothing is guessed:
+        // new fields start empty.
+        await tx
+          .table('questions')
+          .toCollection()
+          .modify((q: Question) => {
+            q.notes = { ...emptyNotes(), ...q.notes };
+            q.concepts ??= [];
+            q.assignment ??= null;
+          });
       });
   }
 }

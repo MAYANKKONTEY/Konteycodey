@@ -1,7 +1,19 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { blankDraft, draftFromQuestion, validateDraft, type FieldErrors, type QuestionDraftInput } from '../../core/draft';
 import { formatDuration, fromDateTimeLocalValue, toDateTimeLocalValue } from '../../core/format';
-import { PLATFORM_IDS, type PlatformId, type Provenance, type Question, type TrackedField } from '../../core/model';
+import {
+  NOTE_FIELDS,
+  NOTE_PROMPTS,
+  PLATFORM_IDS,
+  SOLVE_AGAIN,
+  SOLVE_AGAIN_LABELS,
+  type PlatformId,
+  type Provenance,
+  type Question,
+  type SolveAgain,
+  type TrackedField,
+} from '../../core/model';
 import {
   DIFFICULTY_LABELS,
   guessLanguage,
@@ -17,6 +29,7 @@ import {
   topicsForSubject,
 } from '../../core/taxonomy';
 import { loadSettings } from '../../core/settings';
+import { db } from '../../db/database';
 import { deleteDraft, getDraft } from '../../db/drafts';
 import { createQuestion, DuplicateQuestionError, findDuplicate, getQuestion, recordAttempts, updateQuestion } from '../../db/questions';
 import type { DetectedSubmission } from '../../platforms/submissions';
@@ -49,6 +62,7 @@ const PROVENANCE_OF: Partial<Record<keyof QuestionDraftInput, TrackedField>> = {
   timeComplexity: 'timeComplexity',
   spaceComplexity: 'spaceComplexity',
   companyTags: 'companyTags',
+  concepts: 'concepts',
 };
 
 /** Pre-fills a new draft from popup parameters; everything inferred is marked `derived`. */
@@ -133,6 +147,8 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
   const [duplicate, setDuplicate] = useState<Pick<Question, 'id' | 'title'> | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Assignment titles already used, so parts of one assignment link up by picking the same title.
+  const library = useLiveQuery(() => db.questions.filter((q) => q.assignment != null).toArray(), []);
   const [customSubject, setCustomSubject] = useState(false);
   /** Results verified on the platform for this page; added as attempts on save. */
   const [verified, setVerified] = useState<DetectedSubmission[]>([]);
@@ -349,6 +365,9 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
   }
 
   const err = (k: string) => errors[k];
+  const assignmentTitles = [
+    ...new Set((library ?? []).filter((q) => q.assignment && q.platformId === form.platformId).map((q) => q.assignment!.title)),
+  ].sort();
   const invalid = (k: string) => (errors[k] ? true : undefined);
   const subjectSelectValue = customSubject ? CUSTOM_SUBJECT : form.subject;
 
@@ -494,6 +513,19 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
             suggestions={['Google', 'Microsoft', 'Amazon', 'Meta', 'Apple', 'Adobe', 'Uber', 'Flipkart']}
             onChange={(v) => set('companyTags', v)} />
         </Field>
+        <Field label="Assignment" htmlFor="f-assignment" error={err('assignmentTitle')}
+          hint="For a question with several parts or subtasks: give every part the same assignment title to link them.">
+          <Input id="f-assignment" list="f-assignment-titles" value={form.assignmentTitle ?? ''} aria-invalid={invalid('assignmentTitle')}
+            placeholder="e.g. Assignment 3 — Flexbox" onChange={(e) => set('assignmentTitle', e.target.value)} />
+          <datalist id="f-assignment-titles">
+            {assignmentTitles.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+        </Field>
+        <Field label="Part" htmlFor="f-part" hint="Which part this question is, e.g. Part 2 or Section B.">
+          <Input id="f-part" value={form.assignmentPart ?? ''} placeholder="Part 1" onChange={(e) => set('assignmentPart', e.target.value)} />
+        </Field>
       </FormSection>
 
       {!isEdit && (
@@ -558,18 +590,28 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
         </Field>
       </FormSection>
 
-      <FormSection title="Learning notes" description="Kept exactly as written. Markdown welcome.">
-        <Field label="My approach" htmlFor="f-approach">
-          <Textarea id="f-approach" rows={3} value={form.notes.approach ?? ''} onChange={(e) => set('notes', { ...form.notes, approach: e.target.value })} />
+      <FormSection title="Learning notes" description="All optional. Kept exactly as written; Markdown welcome.">
+        {NOTE_FIELDS.filter((f) => f !== 'general').map((f) => (
+          <Field key={f} label={NOTE_PROMPTS[f].label} htmlFor={`f-note-${f}`} hint={NOTE_PROMPTS[f].hint ?? undefined}>
+            <Textarea id={`f-note-${f}`} rows={3} value={form.notes[f] ?? ''}
+              onChange={(e) => set('notes', { ...form.notes, [f]: e.target.value })} />
+          </Field>
+        ))}
+        <Field label="Which concepts did I use?" htmlFor="f-concepts" provenance={prov.concepts}
+          hint="Techniques or ideas, e.g. Kadane's algorithm, memoization. Press Enter to add.">
+          <TagInput id="f-concepts" value={form.concepts ?? []} placeholder="Two pointers, memoization…" onChange={(v) => set('concepts', v)} />
         </Field>
-        <Field label="What I got wrong" htmlFor="f-mistakes">
-          <Textarea id="f-mistakes" rows={3} value={form.notes.mistakes ?? ''} onChange={(e) => set('notes', { ...form.notes, mistakes: e.target.value })} />
+        <Field label="Can I solve this again without help?" htmlFor="f-again">
+          <Select id="f-again" value={form.notes.canSolveAgain ?? ''}
+            onChange={(e) => set('notes', { ...form.notes, canSolveAgain: (e.target.value || null) as SolveAgain | null })}>
+            <option value="">Not answered</option>
+            {SOLVE_AGAIN.map((v) => (
+              <option key={v} value={v}>{SOLVE_AGAIN_LABELS[v]}</option>
+            ))}
+          </Select>
         </Field>
-        <Field label="What I learned" htmlFor="f-learned">
-          <Textarea id="f-learned" rows={3} value={form.notes.learned ?? ''} onChange={(e) => set('notes', { ...form.notes, learned: e.target.value })} />
-        </Field>
-        <Field label="Other notes" htmlFor="f-general">
-          <Textarea id="f-general" rows={3} value={form.notes.general ?? ''} onChange={(e) => set('notes', { ...form.notes, general: e.target.value })} />
+        <Field label={NOTE_PROMPTS.general.label} htmlFor="f-note-general" className="md:col-span-2">
+          <Textarea id="f-note-general" rows={3} value={form.notes.general ?? ''} onChange={(e) => set('notes', { ...form.notes, general: e.target.value })} />
         </Field>
         <Field label="Revision status" htmlFor="f-revision">
           <Select id="f-revision" value={form.revisionStatus} onChange={(e) => set('revisionStatus', e.target.value as QuestionDraftInput['revisionStatus'])}>

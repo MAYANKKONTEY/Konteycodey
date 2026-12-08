@@ -53,19 +53,62 @@ export const TRACKED_FIELDS = [
   'timeComplexity',
   'spaceComplexity',
   'companyTags',
+  'concepts',
 ] as const;
 export type TrackedField = (typeof TRACKED_FIELDS)[number];
 
 const isoDate = z.iso.datetime({ offset: false });
 const nullableText = z.string().nullable();
 
+/** Personal learning notes (PRD §5.3), in the order the prompts are asked. All optional, all Markdown. */
+export const NOTE_FIELDS = ['problem', 'initialApproach', 'mistakes', 'whyFailed', 'approach', 'explanation', 'learned', 'general'] as const;
+export type NoteField = (typeof NOTE_FIELDS)[number];
+
+export const NOTE_PROMPTS: Record<NoteField, { label: string; hint: string | null }> = {
+  problem: { label: 'What was the problem?', hint: 'In your own words.' },
+  initialApproach: { label: 'What was my initial approach?', hint: null },
+  mistakes: { label: 'What did I get wrong?', hint: null },
+  whyFailed: { label: 'Why did my first approach fail?', hint: null },
+  approach: { label: 'What is the correct approach?', hint: null },
+  explanation: { label: 'My explanation', hint: 'Explain the solution as if teaching someone else.' },
+  learned: { label: 'What did I learn?', hint: null },
+  general: { label: 'Other notes', hint: null },
+};
+
+/** "Can I solve this again without help?" */
+export const SOLVE_AGAIN = ['yes', 'with_hints', 'not_yet'] as const;
+export type SolveAgain = (typeof SOLVE_AGAIN)[number];
+export const SOLVE_AGAIN_LABELS: Record<SolveAgain, string> = {
+  yes: 'Yes, on my own',
+  with_hints: 'Only with hints',
+  not_yet: 'Not yet',
+};
+
 export const LearningNotesSchema = z.object({
-  approach: nullableText,
+  // Added in database v3; older records read as null.
+  problem: nullableText.default(null),
+  initialApproach: nullableText.default(null),
   mistakes: nullableText,
+  whyFailed: nullableText.default(null),
+  approach: nullableText,
+  explanation: nullableText.default(null),
   learned: nullableText,
   general: nullableText,
+  canSolveAgain: z.enum(SOLVE_AGAIN).nullable().default(null),
 });
 export type LearningNotes = z.infer<typeof LearningNotesSchema>;
+
+/**
+ * One part of a multi-part assignment (PRD §2: "capture them as separate
+ * records linked to the same assignment"). Parts are linked by platform and
+ * assignment title.
+ */
+export const AssignmentSchema = z.object({
+  title: z.string().min(1).max(300),
+  /** e.g. "Part 2" or "Section B"; null when not given. */
+  part: nullableText,
+});
+export type Assignment = z.infer<typeof AssignmentSchema>;
 
 export const SYNC_STATES = ['local_only', 'pending', 'synced', 'error'] as const;
 export const SyncInfoSchema = z.object({
@@ -97,6 +140,10 @@ export const QuestionSchema = z.object({
   subtopic: nullableText,
   questionType: nullableText,
   companyTags: z.array(z.string().min(1)),
+  /** Related concepts the user applied (e.g. "Kadane's algorithm"); added in database v3. */
+  concepts: z.array(z.string().min(1)).default([]),
+  /** Set when this question is one part of a larger assignment; added in database v3. */
+  assignment: AssignmentSchema.nullable().default(null),
 
   /** The platform's own difficulty label, preserved verbatim. */
   platformDifficulty: nullableText,
@@ -218,7 +265,17 @@ export const SettingSchema = z.object({ key: z.string().min(1), value: z.unknown
 export type Setting = z.infer<typeof SettingSchema>;
 
 export function emptyNotes(): LearningNotes {
-  return { approach: null, mistakes: null, learned: null, general: null };
+  return {
+    problem: null,
+    initialApproach: null,
+    mistakes: null,
+    whyFailed: null,
+    approach: null,
+    explanation: null,
+    learned: null,
+    general: null,
+    canSolveAgain: null,
+  };
 }
 
 export function localOnlySync(): SyncInfo {
