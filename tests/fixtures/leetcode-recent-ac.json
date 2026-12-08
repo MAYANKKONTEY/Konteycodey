@@ -1,0 +1,24 @@
+{
+ "data": {
+  "recentAcSubmissionList": [
+   {
+    "id": "2210886503",
+    "title": "K-Step Array Simulation",
+    "titleSlug": "k-step-array-simulation",
+    "timestamp": "1796572804"
+   },
+   {
+    "id": "2210511164",
+    "title": "Sort Array Using Prefix Reversals II",
+    "titleSlug": "sort-array-using-prefix-reversals-ii",
+    "timestamp": "1796529965"
+   },
+   {
+    "id": "2210510343",
+    "title": "Minimum Operations to Make Array Palindromic",
+    "titleSlug": "minimum-operations-to-make-array-palindromic",
+    "timestamp": "1796529862"
+   }
+  ]
+ }
+}

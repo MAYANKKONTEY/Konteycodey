@@ -1,0 +1,343 @@
+{
+ "status": "OK",
+ "result": [
+  {
+   "id": 401152398,
+   "contestId": 2286,
+   "creationTimeSeconds": 1796616241,
+   "relativeTimeSeconds": 480841,
+   "problem": {
+    "contestId": 2286,
+    "index": "H",
+    "name": "N Problems During K Days",
+    "type": "PROGRAMMING",
+    "tags": []
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "Kotlin 2.2",
+   "verdict": "OK",
+   "testset": "TESTS",
+   "passedTestCount": 51,
+   "timeConsumedMillis": 218,
+   "memoryConsumedBytes": 2252800
+  },
+  {
+   "id": 401152364,
+   "contestId": 2286,
+   "creationTimeSeconds": 1796616191,
+   "relativeTimeSeconds": 480791,
+   "problem": {
+    "contestId": 2286,
+    "index": "H",
+    "name": "N Problems During K Days",
+    "type": "PROGRAMMING",
+    "tags": []
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "Kotlin 2.2",
+   "verdict": "WRONG_ANSWER",
+   "testset": "TESTS",
+   "passedTestCount": 14,
+   "timeConsumedMillis": 203,
+   "memoryConsumedBytes": 2252800
+  },
+  {
+   "id": 401152102,
+   "contestId": 2286,
+   "creationTimeSeconds": 1796615860,
+   "relativeTimeSeconds": 480460,
+   "problem": {
+    "contestId": 2286,
+    "index": "H",
+    "name": "N Problems During K Days",
+    "type": "PROGRAMMING",
+    "tags": []
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "Kotlin 2.2",
+   "verdict": "WRONG_ANSWER",
+   "testset": "TESTS",
+   "passedTestCount": 4,
+   "timeConsumedMillis": 125,
+   "memoryConsumedBytes": 1638400
+  },
+  {
+   "id": 401151607,
+   "contestId": 2286,
+   "creationTimeSeconds": 1796615166,
+   "relativeTimeSeconds": 479766,
+   "problem": {
+    "contestId": 2286,
+    "index": "D",
+    "name": "Berland Poker",
+    "type": "PROGRAMMING",
+    "tags": []
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "Kotlin 2.2",
+   "verdict": "OK",
+   "testset": "TESTS",
+   "passedTestCount": 6,
+   "timeConsumedMillis": 140,
+   "memoryConsumedBytes": 102400
+  },
+  {
+   "id": 401151517,
+   "contestId": 2286,
+   "creationTimeSeconds": 1796615033,
+   "relativeTimeSeconds": 479633,
+   "problem": {
+    "contestId": 2286,
+    "index": "F",
+    "name": "Polycarp's New Job",
+    "type": "PROGRAMMING",
+    "tags": []
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "Kotlin 2.2",
+   "verdict": "OK",
+   "testset": "TESTS",
+   "passedTestCount": 43,
+   "timeConsumedMillis": 1250,
+   "memoryConsumedBytes": 0
+  },
+  {
+   "id": 395004981,
+   "contestId": 2261,
+   "creationTimeSeconds": 1792252700,
+   "relativeTimeSeconds": 5000,
+   "problem": {
+    "contestId": 2261,
+    "index": "G",
+    "name": "1 2 3 and XOR, Where Did Everybody Go?",
+    "type": "PROGRAMMING",
+    "points": 4000.0,
+    "rating": 2800,
+    "tags": [
+     "bitmasks",
+     "data structures",
+     "divide and conquer",
+     "dp",
+     "greedy",
+     "sortings",
+     "two pointers"
+    ]
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+   "verdict": "TIME_LIMIT_EXCEEDED",
+   "testset": "PRETESTS",
+   "passedTestCount": 30,
+   "timeConsumedMillis": 7000,
+   "memoryConsumedBytes": 5836800
+  },
+  {
+   "id": 373382263,
+   "contestId": 1883,
+   "creationTimeSeconds": 1777780498,
+   "relativeTimeSeconds": 2147483647,
+   "problem": {
+    "contestId": 1883,
+    "index": "A",
+    "name": "Morning",
+    "type": "PROGRAMMING",
+    "points": 500.0,
+    "rating": 800,
+    "tags": [
+     "math"
+    ]
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "PRACTICE"
+   },
+   "programmingLanguage": "C++20 (GCC 13-64)",
+   "verdict": "COMPILATION_ERROR",
+   "testset": "TESTS",
+   "passedTestCount": 0,
+   "timeConsumedMillis": 0,
+   "memoryConsumedBytes": 0
+  },
+  {
+   "id": 356841035,
+   "contestId": 2183,
+   "creationTimeSeconds": 1767803151,
+   "relativeTimeSeconds": 6651,
+   "problem": {
+    "contestId": 2183,
+    "index": "G",
+    "name": "Snake Instructions",
+    "type": "PROGRAMMING",
+    "points": 4000.0,
+    "rating": 3200,
+    "tags": [
+     "constructive algorithms",
+     "greedy",
+     "interactive"
+    ]
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "C++20 (GCC 13-64)",
+   "verdict": "RUNTIME_ERROR",
+   "testset": "PRETESTS",
+   "passedTestCount": 6,
+   "timeConsumedMillis": 62,
+   "memoryConsumedBytes": 0
+  },
+  {
+   "id": 397765878,
+   "contestId": 2279,
+   "creationTimeSeconds": 1794066910,
+   "relativeTimeSeconds": 4810,
+   "problem": {
+    "contestId": 2279,
+    "index": "E",
+    "name": "Save Me!",
+    "type": "PROGRAMMING",
+    "points": 2250.0,
+    "rating": 2800,
+    "tags": [
+     "brute force",
+     "dfs and similar",
+     "matrices",
+     "meet-in-the-middle"
+    ]
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+   "verdict": "OK",
+   "testset": "TESTS",
+   "passedTestCount": 65,
+   "timeConsumedMillis": 1765,
+   "memoryConsumedBytes": 102400
+  },
+  {
+   "id": 397764659,
+   "contestId": 2279,
+   "creationTimeSeconds": 1794066634,
+   "relativeTimeSeconds": 4534,
+   "problem": {
+    "contestId": 2279,
+    "index": "E",
+    "name": "Save Me!",
+    "type": "PROGRAMMING",
+    "points": 2250.0,
+    "rating": 2800,
+    "tags": [
+     "brute force",
+     "dfs and similar",
+     "matrices",
+     "meet-in-the-middle"
+    ]
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+   "verdict": "WRONG_ANSWER",
+   "testset": "PRETESTS",
+   "passedTestCount": 24,
+   "timeConsumedMillis": 46,
+   "memoryConsumedBytes": 102400
+  },
+  {
+   "id": 397755588,
+   "contestId": 2279,
+   "creationTimeSeconds": 1794064795,
+   "relativeTimeSeconds": 2695,
+   "problem": {
+    "contestId": 2279,
+    "index": "D",
+    "name": "Meta Graph",
+    "type": "PROGRAMMING",
+    "points": 1750.0,
+    "rating": 2300,
+    "tags": [
+     "constructive algorithms",
+     "dp",
+     "graphs",
+     "shortest paths"
+    ]
+   },
+   "author": {
+    "members": [
+     {
+      "handle": "tourist"
+     }
+    ],
+    "participantType": "CONTESTANT"
+   },
+   "programmingLanguage": "C++23 (GCC 14-64, msys2)",
+   "verdict": "OK",
+   "testset": "TESTS",
+   "passedTestCount": 39,
+   "timeConsumedMillis": 1359,
+   "memoryConsumedBytes": 68915200
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "status": true,
+ "model": {
+  "id": 2532,
+  "slug": "solve-me-first",
+  "name": "Solve Me First",
+  "kind": "code",
+  "preview": "This is an easy challenge to help you start coding in your favorite languages!",
+  "difficulty_name": "Easy",
+  "track": {
+   "id": 43,
+   "name": "Warmup",
+   "slug": "warmup",
+   "track_name": "Algorithms",
+   "track_slug": "algorithms"
+  },
+  "topics": [],
+  "contest_slug": "master",
+  "body_html": "<div class='challenge_problem_statement'><div class='msB challenge_problem_statement_body'><div class='hackdown-content'><style id=\"MathJax_SVG_styles\">.MathJax_SVG_Display {text-align: center; margin: 1em 0em; position: relative; display: block!important; text-indent: 0; max-width: none; max-height: none; min-width: 0; min-height: 0; width: 100%}\n.MathJax_SVG .MJX-monospace {font-family: monospace}\n.MathJax_SVG .MJX-sans-serif {font-family: sans-serif}\n.MathJax_SVG {display: inline; font-style: normal; font-weight: normal; line-height: normal; font-size: 100%; font-size-adjust: none; text-indent: 0; text-align: left; text-transform: none; letter-spacing: normal; word-spacing: normal; word-wrap: normal; white-space: nowrap; float: none; direction: ltr; max-width: none; max-height: none; min-width: 0; min-height: 0; border: 0; padding: 0; margin: 0}\n.MathJax_SVG * {transition: none; -webkit-transition: none; -moz-transition: none; -ms-transition: none; -o-transition: none}\n.mjx-svg-href {fill: blue; stroke: blue}\n.MathJax_SVG_LineBox {display: table!important}\n.MathJax_SVG_LineBox span {display: table-cell!important; width: 10000em!important; min-width: 0; max-width: none; padding: ",
+  "max_score": 1,
+  "created_at": "2014-05-17T09:05:03.000Z"
+ }
+}
