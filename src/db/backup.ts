@@ -5,9 +5,12 @@
  *
  * formatVersion 2 adds history events, reviews, tracker sessions with page
  * keys, and the GitHub commit log / contribution snapshots. Version 1 files
- * still import (their session list was always empty).
+ * still import (their session list was always empty). Answers from the
+ * optional AI assistant were added later as an optional list, so older
+ * version 2 files still import unchanged.
  */
 import { z } from 'zod';
+import { AiResultSchema } from '../core/ai';
 import {
   ActivitySessionSchema,
   AttemptSchema,
@@ -53,6 +56,7 @@ export const BackupSchema = z.object({
     reviews: z.array(ReviewSchema),
     githubCommits: z.array(GithubCommitSchema),
     contributionSnapshots: z.array(ContributionSnapshotSchema),
+    aiResults: z.array(AiResultSchema).default([]),
   }),
 });
 export type Backup = z.infer<typeof BackupSchema>;
@@ -66,6 +70,7 @@ const TABLES = () => [
   db.reviews,
   db.githubCommits,
   db.contributionSnapshots,
+  db.aiResults,
 ];
 
 /**
@@ -92,6 +97,8 @@ export async function exportBackup(questionIds?: readonly string[], now = new Da
         reviews: keep(await db.reviews.toArray()),
         githubCommits: ids ? [] : await db.githubCommits.toArray(),
         contributionSnapshots: ids ? [] : await db.contributionSnapshots.toArray(),
+        // The weekly review (no question) is kept only in a full export.
+        aiResults: ids ? keep(await db.aiResults.toArray()) : await db.aiResults.toArray(),
       },
     };
   });
@@ -127,6 +134,7 @@ function parseBackup(raw: unknown): { ok: true; backup: Backup } | { ok: false; 
           reviews: [],
           githubCommits: [],
           contributionSnapshots: [],
+          aiResults: [],
         },
       },
     };
@@ -177,6 +185,9 @@ export async function importBackup(raw: unknown): Promise<ImportResult> {
     for (const s of sessions) if (!(await db.activitySessions.get(s.id))) await db.activitySessions.add(s);
     for (const c of data.githubCommits) if (!(await db.githubCommits.get(c.sha))) await db.githubCommits.add(c);
     for (const s of data.contributionSnapshots) if (!(await db.contributionSnapshots.get(s.id))) await db.contributionSnapshots.add(s);
+    // AI answers follow their question; the weekly review has none.
+    const ai = data.aiResults.filter((r) => r.questionId === null || added.has(r.questionId));
+    for (const r of ai) if (!(await db.aiResults.get(r.id))) await db.aiResults.add(r);
   });
   return { ok: true, report };
 }

@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import type { AiResult } from '../core/ai';
 import {
   emptyNotes,
   type ActivitySession,
@@ -17,7 +18,7 @@ import {
 
 export const DB_NAME = 'konteycodey';
 
-/** A secret (GitHub token). Stored only in the extension's own origin. */
+/** A secret (GitHub token, Anthropic API key). Stored only in the extension's own origin. */
 export interface SecretRecord {
   key: string;
   value: unknown;
@@ -47,6 +48,8 @@ export class KonteyDatabase extends Dexie {
   contributionSnapshots!: EntityTable<ContributionSnapshot, 'id'>;
   remoteDeletions!: EntityTable<RemoteDeletion, 'id'>;
   secrets!: EntityTable<SecretRecord, 'key'>;
+  // v4
+  aiResults!: EntityTable<AiResult, 'id'>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -103,6 +106,9 @@ export class KonteyDatabase extends Dexie {
             q.assignment ??= null;
           });
       });
+    // v4: answers from the optional AI assistant, kept apart from the
+    // user's own notes and solutions.
+    this.version(4).stores({ aiResults: 'id, questionId, task, createdAt' });
   }
 }
 

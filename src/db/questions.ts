@@ -166,6 +166,36 @@ export async function addSolution(questionId: string, input: NewSolution, now = 
   return solution;
 }
 
+/**
+ * Stores code the AI assistant suggested, at the user's request. It is
+ * always marked as AI-written (origin `ai_generated`, author `ai`) and is
+ * published to GitHub as `<lang>.ai-<n>.<ext>`, never as the user's own
+ * solution. It does not add to the languages the user solved in.
+ */
+export async function addAiSolution(questionId: string, language: string, code: string, now = new Date()): Promise<Solution> {
+  if (code.trim() === '') throw new Error('Solution code is empty');
+  const ts = now.toISOString();
+  const solution: Solution = {
+    id: newId(),
+    questionId,
+    language,
+    code,
+    origin: 'ai_generated',
+    author: 'ai',
+    provenance: 'ai',
+    submittedAt: null,
+    createdAt: ts,
+  };
+  await db.transaction('rw', db.questions, db.solutions, db.events, async () => {
+    const q = await db.questions.get(questionId);
+    if (!q) throw new NotFoundError('Question');
+    await db.solutions.add(solution);
+    await db.questions.update(questionId, { updatedAt: ts, sync: markChanged(q) });
+    await db.events.add(event(questionId, 'solution_added', ts, language, 'ai_generated'));
+  });
+  return solution;
+}
+
 export interface NewAttempt {
   status: SubmissionStatus;
   language: string | null;
@@ -271,7 +301,7 @@ export interface DeleteOptions {
 export async function deleteQuestion(id: string, opts: DeleteOptions = {}, now = new Date()): Promise<void> {
   await db.transaction(
     'rw',
-    [db.questions, db.solutions, db.attempts, db.activitySessions, db.syncJobs, db.events, db.reviews, db.remoteDeletions],
+    [db.questions, db.solutions, db.attempts, db.activitySessions, db.syncJobs, db.events, db.reviews, db.remoteDeletions, db.aiResults],
     async () => {
       const q = await db.questions.get(id);
       if (q && opts.removeFromGitHub && q.sync.remotePath) {
@@ -292,6 +322,7 @@ export async function deleteQuestion(id: string, opts: DeleteOptions = {}, now =
         db.syncJobs.where('questionId').equals(id).delete(),
         db.events.where('questionId').equals(id).delete(),
         db.reviews.where('questionId').equals(id).delete(),
+        db.aiResults.where('questionId').equals(id).delete(),
       ]);
       await db.questions.delete(id);
     },

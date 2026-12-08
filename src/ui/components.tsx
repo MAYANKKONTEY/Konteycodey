@@ -108,6 +108,7 @@ const PROVENANCE_SHORT: Record<Provenance, string> = {
   derived: 'auto-filled',
   suggested: 'suggested',
   manual: 'by you',
+  ai: 'AI-generated',
 };
 
 export function ProvenanceTag({ provenance }: { provenance: Provenance }) {
@@ -116,7 +117,11 @@ export function ProvenanceTag({ provenance }: { provenance: Provenance }) {
       title={PROVENANCE_LABELS[provenance]}
       className={cx(
         'rounded px-1.5 py-px text-[10px] font-medium uppercase tracking-wide',
-        provenance === 'manual' ? 'bg-surface-2 text-subtle' : 'bg-accent-soft text-accent',
+        provenance === 'manual'
+          ? 'bg-surface-2 text-subtle'
+          : provenance === 'ai'
+            ? 'bg-warning/15 text-warning'
+            : 'bg-accent-soft text-accent',
       )}
     >
       {PROVENANCE_SHORT[provenance]}
