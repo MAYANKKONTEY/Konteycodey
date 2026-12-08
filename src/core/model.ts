@@ -168,6 +168,9 @@ export const AttemptSchema = z.object({
   externalId: nullableText.default(null),
   /** The platform's verdict text, verbatim (e.g. Codeforces `WRONG_ANSWER`). */
   platformVerdict: nullableText.default(null),
+  /** Runtime and memory the platform reported for this submission, if any. */
+  runtimeMs: z.number().int().min(0).nullable().default(null),
+  memoryKb: z.number().int().min(0).nullable().default(null),
   submittedAt: isoDate.nullable(),
   createdAt: isoDate,
 });
@@ -268,6 +271,17 @@ export type Review = z.infer<typeof ReviewSchema>;
  * Data captured from a page or an import, waiting for the user's review
  * in the capture form. Nothing becomes a question until the user saves.
  */
+/** A submission result read from a platform's public data (src/platforms/submissions.ts). */
+export const DetectedSubmissionSchema = z.object({
+  externalId: z.string().min(1).max(64),
+  status: z.enum(SUBMISSION_STATUSES),
+  verdict: z.string().max(100),
+  language: nullableText,
+  submittedAt: isoDate,
+  runtimeMs: z.number().int().min(0).nullable(),
+  memoryKb: z.number().int().min(0).nullable(),
+});
+
 export const CaptureDraftSchema = z.object({
   id: z.string().min(1),
   createdAt: isoDate,
@@ -277,6 +291,8 @@ export const CaptureDraftSchema = z.object({
   language: nullableText,
   /** Which editor library the code was read from, if any. */
   editor: nullableText,
+  /** Results konteyCodey verified on the platform for this page; recorded as attempts on save. */
+  submissions: z.array(DetectedSubmissionSchema).default([]),
 });
 export type CaptureDraft = z.infer<typeof CaptureDraftSchema>;
 

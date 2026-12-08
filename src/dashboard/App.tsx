@@ -6,6 +6,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BreakdownPage } from './pages/BreakdownPage';
 import { CapturePage } from './pages/CapturePage';
 import { GitHubPage } from './pages/GitHubPage';
+import { GroupPage } from './pages/GroupPage';
 import { ImportPage } from './pages/ImportPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { QuestionDetailPage } from './pages/QuestionDetailPage';
@@ -37,6 +38,8 @@ export function App() {
     active = 'questions';
   } else if (section === 'questions') {
     page = <QuestionsPage params={route.params} />;
+  } else if (BREAKDOWNS[section] && id) {
+    page = <GroupPage key={`${section}/${id}`} dim={BREAKDOWNS[section]} groupKey={id} />;
   } else if (BREAKDOWNS[section]) {
     page = <BreakdownPage key={section} dim={BREAKDOWNS[section]} />;
   } else if (section === 'activity') {

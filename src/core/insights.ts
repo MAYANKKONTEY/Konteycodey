@@ -104,8 +104,8 @@ export function recurringMistakes(questions: readonly Question[]): MistakeInsigh
 // Spaced repetition (PRD §10 feature 4)
 // ---------------------------------------------------------------------------
 
-/** Days until the next review after n successful steps. */
-export const INTERVALS = [1, 3, 7, 14, 30, 60, 120] as const;
+/** Default days until the next review after n successful steps (configurable in Settings). */
+export const INTERVALS: readonly number[] = [1, 3, 7, 14, 30, 60, 120];
 
 const STEP_CHANGE: Record<ReviewOutcome, number | 'reset'> = { again: 'reset', hard: 0, good: 1, easy: 2 };
 
@@ -124,26 +124,37 @@ export interface ReviewPlan {
  * after the question was solved (or saved); each review moves the next date
  * along the interval ladder.
  */
-export function reviewPlan(q: Question, reviews: readonly Review[], today: string): ReviewPlan | null {
+export function reviewPlan(
+  q: Question,
+  reviews: readonly Review[],
+  today: string,
+  intervals: readonly number[] = INTERVALS,
+): ReviewPlan | null {
+  const ladder = intervals.length ? intervals : INTERVALS;
   if (!['needs_revision', 'learning', 'understood'].includes(q.revisionStatus)) return null;
   const mine = reviews.filter((r) => r.questionId === q.id).sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt));
   let step = q.revisionStatus === 'understood' ? 1 : 0;
   for (const r of mine) {
     const change = STEP_CHANGE[r.outcome];
-    step = change === 'reset' ? 0 : Math.min(INTERVALS.length - 1, step + change);
+    step = change === 'reset' ? 0 : Math.min(ladder.length - 1, step + change);
   }
   const last = mine[mine.length - 1];
   const anchor = dayKey(last?.reviewedAt ?? q.solvedAt ?? q.createdAt);
-  const interval = last ? INTERVALS[step]! : INTERVALS[0];
+  const interval = last ? ladder[Math.min(step, ladder.length - 1)]! : ladder[0]!;
   // "Needs revision" means now, not tomorrow.
   const due = !last && q.revisionStatus === 'needs_revision' ? anchor : addDays(anchor, interval);
   const overdueDays = Math.round((new Date(today).getTime() - new Date(due).getTime()) / 86_400_000);
   return { questionId: q.id, step, lastReviewed: last?.reviewedAt ?? null, due, overdueDays };
 }
 
-export function revisionQueue(questions: readonly Question[], reviews: readonly Review[], today: string): ReviewPlan[] {
+export function revisionQueue(
+  questions: readonly Question[],
+  reviews: readonly Review[],
+  today: string,
+  intervals: readonly number[] = INTERVALS,
+): ReviewPlan[] {
   return questions
-    .map((q) => reviewPlan(q, reviews, today))
+    .map((q) => reviewPlan(q, reviews, today, intervals))
     .filter((p): p is ReviewPlan => p !== null)
     .sort((a, b) => a.due.localeCompare(b.due));
 }
@@ -167,9 +178,10 @@ export function recommendations(
   attempts: readonly Attempt[],
   reviews: readonly Review[],
   today: string,
+  intervals: readonly number[] = INTERVALS,
 ): Recommendation[] {
   const recs: Recommendation[] = [];
-  const due = revisionQueue(questions, reviews, today).filter((p) => p.due <= today);
+  const due = revisionQueue(questions, reviews, today, intervals).filter((p) => p.due <= today);
   if (due.length) {
     recs.push({
       id: 'revise-due',

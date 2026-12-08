@@ -150,7 +150,11 @@ function metadataFromDraft(d: QuestionDraft) {
   } satisfies Partial<Question>;
 }
 
-export function buildRecords(d: QuestionDraft, now: Date = new Date()): { question: Question; solution: Solution | null } {
+export function buildRecords(
+  d: QuestionDraft,
+  now: Date = new Date(),
+  solutionProvenance: Solution['provenance'] = 'manual',
+): { question: Question; solution: Solution | null } {
   const ts = now.toISOString();
   const id = newId();
   const hasCode = d.code.trim() !== '' && d.language !== null;
@@ -174,7 +178,7 @@ export function buildRecords(d: QuestionDraft, now: Date = new Date()): { questi
           code: d.code,
           origin: 'submitted',
           author: 'user',
-          provenance: 'manual',
+          provenance: solutionProvenance,
           submittedAt: question.solvedAt,
           createdAt: ts,
         }

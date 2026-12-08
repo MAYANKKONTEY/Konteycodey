@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { addDays, dailyActivity, weekStart, weekSummary } from '../../core/analytics';
 import { todayKey } from '../../core/heatmap';
-import { INTERVALS, MIN_MISTAKE_EVIDENCE, MIN_TOPIC_QUESTIONS, recurringMistakes, revisionQueue, strongTopics, weakTopics, type TopicInsight } from '../../core/insights';
+import { DEFAULT_REVISION_INTERVALS } from '../../core/settings';
+import { useSettings } from '../../ui/useSettings';
+import { MIN_MISTAKE_EVIDENCE, MIN_TOPIC_QUESTIONS, recurringMistakes, revisionQueue, strongTopics, weakTopics, type TopicInsight } from '../../core/insights';
 import { REVIEW_OUTCOMES, type ReviewOutcome } from '../../core/model';
 import { addReview } from '../../db/questions';
 import { formatDay } from '../../ui/charts';
@@ -22,6 +24,8 @@ export function AnalyticsPage() {
   const lib = useLibrary();
   const today = todayKey();
   const [busy, setBusy] = useState<string | null>(null);
+  const [settings] = useSettings();
+  const intervals = settings?.revisionIntervals ?? DEFAULT_REVISION_INTERVALS;
 
   const data = useMemo(() => {
     if (!lib) return null;
@@ -31,11 +35,11 @@ export function AnalyticsPage() {
       weak: weakTopics(lib.questions, lib.attempts),
       strong: strongTopics(lib.questions, lib.attempts),
       mistakes: recurringMistakes(lib.questions),
-      queue: revisionQueue(lib.questions, lib.reviews, today),
+      queue: revisionQueue(lib.questions, lib.reviews, today, intervals),
       week: weekSummary(days, start),
       lastWeek: weekSummary(days, addDays(start, -7)),
     };
-  }, [lib, today]);
+  }, [lib, today, intervals]);
 
   if (!lib || !data) return <p className="text-sm text-muted">Loading…</p>;
   const qById = new Map(lib.questions.map((q) => [q.id, q]));
@@ -61,7 +65,7 @@ export function AnalyticsPage() {
       </header>
 
       <Card className="p-5">
-        <SectionTitle description={`Intervals: ${INTERVALS.join(', ')} days. Rate each review honestly; the next date follows from it.`}>
+        <SectionTitle description={`Intervals: ${intervals.join(', ')} days (change them in Settings). Rate each review honestly; the next date follows from it.`}>
           Revision queue
         </SectionTitle>
         {data.queue.length === 0 ? (

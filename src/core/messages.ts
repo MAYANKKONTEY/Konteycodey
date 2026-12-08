@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { PlatformIdSchema } from './model';
 
 const text = (max: number) => z.string().max(max);
+const isoTime = z.iso.datetime({ offset: false });
 
 export const HeartbeatSchema = z.object({
   id: z.string().min(1).max(64),
@@ -36,8 +37,15 @@ export type PageCapture = z.infer<typeof PageCaptureSchema>;
 export const ContentMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.heartbeat'), session: HeartbeatSchema }),
   z.object({ type: z.literal('page.status'), pageKey: z.string().min(1).max(2000) }),
-  z.object({ type: z.literal('capture.page'), capture: PageCaptureSchema }),
+  /** Review: open the capture form (with any verified results attached). */
+  z.object({ type: z.literal('capture.page'), capture: PageCaptureSchema, startedAt: isoTime.nullable().optional() }),
+  /** Save without the form; `auto` = automatic mode after an accepted result. */
+  z.object({ type: z.literal('capture.save'), capture: PageCaptureSchema, startedAt: isoTime.nullable(), auto: z.boolean() }),
   z.object({ type: z.literal('open.question'), questionId: z.string().min(1).max(64) }),
+  /** What the card shows: title, platform, difficulty, subject, saved state. */
+  z.object({ type: z.literal('page.info'), tabTitle: text(500).nullable() }),
+  /** Ask the platform's public data for results since the page was opened. */
+  z.object({ type: z.literal('submission.check'), startedAt: isoTime }),
 ]);
 export type ContentMessage = z.infer<typeof ContentMessageSchema>;
 
@@ -67,6 +75,15 @@ export interface TrackerStatus {
   /** Why tracking is not running (assessment page, disabled, not a question page). */
   blockedReason: string | null;
   isQuestionPage: boolean;
+  /** What the card knows about the page (null until loaded or off-platform). */
+  page?: { title: string | null; platform: string; difficulty: string | null; subject: string | null } | null;
+  /** Latest result verified on the platform since the page was opened. */
+  result?: { status: string; verdict: string; language: string | null; runtimeMs: number | null } | null;
+  judging?: boolean;
+  /** Why results are not detected here, if they are not. */
+  detectionNote?: string | null;
+  captureMode?: 'manual' | 'automatic';
+  saved?: { id: string; title: string } | null;
 }
 
 export interface PageStatus {

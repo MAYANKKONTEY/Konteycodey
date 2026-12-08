@@ -169,13 +169,21 @@ test('popup detects a supported platform, talks to the page tracker and pre-fill
   await site.bringToFront();
   await popup.reload();
   await expect(popup.getByText('Current platform')).toBeVisible();
-  await expect(popup.getByText('LeetCode')).toBeVisible();
-  await expect(popup.getByText('two-sum')).toBeVisible();
+  await expect(popup.getByText('LeetCode', { exact: true })).toBeVisible();
+  await expect(popup.getByText(/Add your LeetCode username/)).toBeVisible();
+  // Title from the card's page info (public question API or tab title); the slug before it loads.
+  await expect(popup.getByText(/^(Two Sum|two-sum)$/)).toBeVisible();
+  await expect(popup.getByText('Coding today')).toBeVisible();
   // The content script answers: the timer row shows a state instead of "not available".
   await expect(popup.getByRole('button', { name: /^(Stop|Start timer)$/ })).toBeVisible();
   await expect(popup.getByText('Timer not available')).toHaveCount(0);
-  await popup.setViewportSize({ width: 340, height: 520 });
+  await popup.setViewportSize({ width: 360, height: 560 });
   await shot(popup, '06-popup');
+  // The in-page card lives in a closed shadow root (the page cannot reach it), so it is checked by screenshot.
+  await site.bringToFront();
+  await site.setViewportSize({ width: 900, height: 520 });
+  await site.waitForTimeout(1500);
+  await shot(site, '10-page-card');
 
   const [capture] = await Promise.all([context.waitForEvent('page'), popup.getByRole('button', { name: 'Save this question' }).click()]);
   await capture.waitForLoadState();
@@ -224,7 +232,8 @@ test('dashboard pages show real data only, with chart and table views', async ({
   await expect(page.getByText('Reviewed (good)')).toBeVisible();
 
   await page.goto(page.url().split('#')[0] + '#/overview');
-  await expect(page.getByText('Solved', { exact: true })).toBeVisible();
+  await expect(page.getByText('Accepted submissions')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Time by subject' })).toBeVisible();
   const calendar = page.getByRole('group', { name: /Practice calendar\. 1 active day/ });
   await expect(calendar).toBeVisible();
   await page.getByRole('radio', { name: 'konteyCodey commits' }).click();
@@ -234,12 +243,35 @@ test('dashboard pages show real data only, with chart and table views', async ({
   await shot(page, '07-overview');
   await page.getByRole('button', { name: 'Show table' }).first().click();
   await expect(page.getByRole('columnheader', { name: 'Questions practised' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Solved' }).click();
+  await expect(page.getByRole('columnheader', { name: 'Questions solved' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Active minutes' }).click();
+  await expect(page.getByText('No data yet.')).toBeVisible(); // nothing was timed: no invented minutes
 
   await page.goto(page.url().split('#')[0] + '#/platforms');
   await expect(page.getByRole('heading', { name: 'Platforms', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'NextWave' }).first()).toBeVisible();
   await page.getByRole('radio', { name: 'Success rate' }).click();
   await expect(page.getByText('100%').first()).toBeVisible();
+
+  // Drill-down page for one platform.
+  await page.getByRole('link', { name: 'NextWave' }).first().click();
+  await expect(page.getByRole('heading', { name: 'NextWave', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Outcomes' })).toBeVisible();
+  await expect(page.getByRole('group', { name: /Solved per month for NextWave\. 12 periods, 1 in total/ })).toBeVisible();
+  await shot(page, '11-platform-detail');
+  await page.getByRole('link', { name: /Show the 1 question/ }).click();
+  await expect(page).toHaveURL(/#\/questions\?platform=nextwave$/);
+  await expect(page.getByRole('heading', { name: 'All questions', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Binary Search' })).toBeVisible();
+
+  // Date range: tomorrow onwards matches nothing saved today.
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const day = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  await page.getByLabel('From date').fill(day);
+  await expect(page.getByText('No questions match')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear date range' }).click();
+  await expect(page.getByRole('link', { name: 'Binary Search' })).toBeVisible();
 
   await page.goto(page.url().split('#')[0] + '#/activity');
   await expect(page.getByRole('group', { name: /Solved per day/ })).toBeVisible();

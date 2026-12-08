@@ -11,6 +11,7 @@ import { addReview, addSolution, deleteQuestion, patchQuestion, type NewSolution
 import { formatDay } from '../../ui/charts';
 import { requestSync } from '../../ui/sync';
 import { repoUrl, useGithub } from '../../ui/useGithub';
+import { useSettings } from '../../ui/useSettings';
 import { OUTCOME_HINTS, OUTCOME_LABELS } from './AnalyticsPage';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import {
@@ -32,6 +33,7 @@ import { href, navigate, useRoute } from '../../ui/router';
 
 export function QuestionDetailPage({ id }: { id: string }) {
   const question = useLiveQuery(() => db.questions.get(id), [id], null);
+  const [settings] = useSettings();
   const solutions = useLiveQuery(
     async () => (await db.solutions.where('questionId').equals(id).toArray()).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [id],
@@ -64,7 +66,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
     navigate(href('/questions'));
   }
 
-  const plan = reviewPlan(q, reviews ?? [], todayKey());
+  const plan = reviewPlan(q, reviews ?? [], todayKey(), settings?.revisionIntervals);
   const syncLabel = { local_only: 'Not synced yet', pending: 'Waiting to sync', synced: 'Synced', error: 'Sync failed' }[q.sync.state];
 
   return (

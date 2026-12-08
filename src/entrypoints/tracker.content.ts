@@ -1,13 +1,21 @@
 import type { ContentMessage, TrackerStatus } from '../core/messages';
 import { TabMessageSchema } from '../core/messages';
 import { loadSettings, onSettingsChanged } from '../core/settings';
+import { languageName, STATUS_LABELS, type SubmissionStatus } from '../core/taxonomy';
 import { PageTracker } from '../content/page-tracker';
-import { Pill } from '../content/pill';
+import { Pill, type PillResult } from '../content/pill';
+import type { PageInfo, SaveResult, SubmissionCheck } from '../background/page-intel';
 import { PLATFORM_HOST_PERMISSIONS } from '../platforms/hosts';
+
+/** How often results are checked while the tab is visible (the background caches for 20 s). */
+const CHECK_MS = 30_000;
+const GOOD: readonly SubmissionStatus[] = ['accepted'];
+const NEUTRAL: readonly SubmissionStatus[] = ['unknown', 'attempted', 'partially_accepted'];
 
 /**
  * Isolated-world content script on the supported platforms only.
- * See src/content/page-tracker.ts for what it does and does not do.
+ * See src/content/page-tracker.ts for what it does and does not do. It
+ * never clicks, types or submits anything on the page.
  */
 export default defineContentScript({
   matches: PLATFORM_HOST_PERMISSIONS,
@@ -16,15 +24,43 @@ export default defineContentScript({
     const settings = await loadSettings();
     let busy = false;
     let message: string | null = null;
+    let info: PageInfo | null = null;
+    let check: SubmissionCheck | null = null;
+    let expanded = true;
+    let autoSaveTried = false;
 
     const send = (m: ContentMessage) => browser.runtime.sendMessage(m);
     const tracker = new PageTracker(settings, { send, onChange: () => render() });
 
     const pill = new Pill(document, {
-      onSave: () => void capture(),
+      onReview: () => void review(),
+      onSave: () => void save(false),
       onOpen: (questionId) => void send({ type: 'open.question', questionId }),
       onDismiss: () => tracker.dismissPill(),
+      onToggle: () => {
+        expanded = !expanded;
+        render();
+      },
     });
+
+    function resultView(): PillResult | null {
+      if (check?.judging) return { text: 'Judging your submission…', tone: 'neutral' };
+      const l = check?.latest;
+      if (!l) {
+        if (check?.supported && check.coverage === 'accepted_only') return { text: 'Waiting for an Accepted submission (LeetCode shows only accepted ones)', tone: 'neutral' };
+        return null;
+      }
+      const bits = [STATUS_LABELS[l.status], l.language ? languageName(l.language) : null, l.runtimeMs !== null ? `${l.runtimeMs} ms` : null];
+      if (check!.count > 1) bits.push(`${check!.count} submissions`);
+      return { text: bits.filter(Boolean).join(' · '), tone: GOOD.includes(l.status) ? 'good' : NEUTRAL.includes(l.status) ? 'neutral' : 'bad' };
+    }
+
+    function captureStatus(): string {
+      if (tracker.saved) return 'Saved in your library' + (check?.recorded ? ` · ${check.recorded} result${check.recorded === 1 ? '' : 's'} added` : '');
+      if (info?.captureMode === 'automatic' && info.detection.supported) return 'Not saved yet · saves automatically when Accepted is detected';
+      if (info && !info.detection.supported && info.detection.reason) return `Not saved yet · ${info.detection.reason}`;
+      return 'Not saved yet';
+    }
 
     function render() {
       const st = tracker.status();
@@ -36,16 +72,51 @@ export default defineContentScript({
         saved: tracker.saved,
         busy,
         message,
+        info: info ? { title: info.title, platform: info.platform, difficulty: info.difficulty, subject: info.subject } : null,
+        result: resultView(),
+        language: check?.latest?.language ? languageName(check.latest.language) : null,
+        captureStatus: captureStatus(),
+        expanded,
       });
     }
 
-    async function capture(): Promise<{ draftId: string | null }> {
+    async function loadInfo() {
+      try {
+        info = ((await send({ type: 'page.info', tabTitle: document.title || null })) as PageInfo | null) ?? null;
+        if (info?.saved) tracker.saved = info.saved;
+      } catch {
+        info = null;
+      }
+      render();
+    }
+
+    async function runCheck() {
+      const startedAt = tracker.sessionStartedAt;
+      if (!startedAt || !info?.detection.supported || document.visibilityState !== 'visible') return;
+      try {
+        const res = (await send({ type: 'submission.check', startedAt })) as SubmissionCheck | null;
+        if (!res) return;
+        check = res;
+        if (res.saved) tracker.saved = res.saved;
+        if (res.shouldAutoSave && !autoSaveTried) {
+          autoSaveTried = true;
+          await save(true);
+        }
+      } catch {
+        // The platform did not answer; the next check tries again.
+      }
+      render();
+    }
+
+    async function review(): Promise<{ draftId: string | null }> {
       if (busy) return { draftId: null };
       busy = true;
       message = null;
       render();
       try {
-        const res = (await send({ type: 'capture.page', capture: await tracker.collectCapture() })) as { draftId?: string } | undefined;
+        const res = (await send({ type: 'capture.page', capture: await tracker.collectCapture(), startedAt: tracker.sessionStartedAt })) as
+          | { draftId?: string }
+          | undefined;
         return { draftId: res?.draftId ?? null };
       } catch {
         message = 'konteyCodey was updated. Reload this page.';
@@ -56,18 +127,63 @@ export default defineContentScript({
       }
     }
 
+    async function save(auto: boolean) {
+      if (busy) return;
+      busy = true;
+      message = null;
+      render();
+      try {
+        const res = (await send({ type: 'capture.save', capture: await tracker.collectCapture(), startedAt: tracker.sessionStartedAt, auto })) as
+          | SaveResult
+          | undefined;
+        if (!res) message = 'Could not save. Try Review.';
+        else if ('saved' in res) {
+          tracker.saved = res.saved;
+          message = res.created ? (auto ? 'Saved automatically after an Accepted result.' : 'Saved.') : null;
+        } else {
+          message = res.draftId ? `Finish in the form: ${res.needsReview}` : `Not saved automatically: ${res.needsReview} Use Review.`;
+        }
+      } catch {
+        message = 'konteyCodey was updated. Reload this page.';
+      } finally {
+        busy = false;
+        render();
+      }
+    }
+
+    async function onPageChange() {
+      const before = tracker.sessionStartedAt;
+      await tracker.onUrlChange();
+      // Same question, another tab of it (e.g. /description → /submissions): keep the card as it is.
+      if (before !== null && tracker.sessionStartedAt === before) return;
+      info = null;
+      check = null;
+      message = null;
+      expanded = true;
+      autoSaveTried = false;
+      render();
+      if (tracker.tracking) {
+        await loadInfo();
+        void runCheck();
+      }
+    }
+
     const detach = tracker.attach();
     ctx.onInvalidated(() => {
       detach();
       pill.destroy();
     });
-    const offSettings = onSettingsChanged((s) => tracker.updateSettings(s));
+    const offSettings = onSettingsChanged((s) => {
+      tracker.updateSettings(s);
+      void loadInfo();
+    });
     ctx.onInvalidated(offSettings);
-    ctx.addEventListener(window, 'wxt:locationchange', () => void tracker.onUrlChange());
+    ctx.addEventListener(window, 'wxt:locationchange', () => void onPageChange());
     ctx.setInterval(render, 1000);
-    // Re-check "saved" state when the user returns to the tab (they may have saved it meanwhile).
+    ctx.setInterval(() => void runCheck(), CHECK_MS);
+    // Back on the tab: the question may have been saved meanwhile, or a result may be in.
     ctx.addEventListener(document, 'visibilitychange', () => {
-      if (document.visibilityState === 'visible') void tracker.refreshSaved().then(render);
+      if (document.visibilityState === 'visible') void tracker.refreshSaved().then(() => runCheck()).then(render);
     });
 
     browser.runtime.onMessage.addListener((raw: unknown, _sender, sendResponse: (r: unknown) => void) => {
@@ -77,18 +193,40 @@ export default defineContentScript({
         void Promise.resolve(p).then(sendResponse, () => sendResponse(null));
         return true;
       };
+      const status = (): TrackerStatus => {
+        const l = check?.latest ?? null;
+        return {
+          ...tracker.status(),
+          page: info ? { title: info.title, platform: info.platform, difficulty: info.difficulty, subject: info.subject } : null,
+          result: l ? { status: l.status, verdict: l.verdict, language: l.language, runtimeMs: l.runtimeMs } : null,
+          judging: check?.judging ?? false,
+          detectionNote: info && !info.detection.supported ? info.detection.reason : null,
+          captureMode: info?.captureMode,
+          saved: tracker.saved,
+        };
+      };
       switch (parsed.data.type) {
         case 'tracker.get':
-          return reply(tracker.status() satisfies TrackerStatus);
+          return reply(status());
         case 'tracker.start':
-          return reply(tracker.startManual());
+          return reply(
+            tracker.startManual().then(async () => {
+              await loadInfo();
+              void runCheck();
+              return status();
+            }),
+          );
         case 'tracker.stop':
-          return reply(tracker.stopManual());
+          return reply(tracker.stopManual().then(status));
         case 'capture.request':
-          return reply(capture());
+          return reply(review());
       }
     });
 
     await tracker.onUrlChange(true);
+    if (tracker.tracking) {
+      await loadInfo();
+      void runCheck();
+    }
   },
 });

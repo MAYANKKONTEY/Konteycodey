@@ -152,6 +152,8 @@ export function renderQuestionFiles(b: QuestionBundle, opts: RenderOptions): Map
         language: a.language,
         submittedAt: a.submittedAt,
         activeSeconds: a.activeSeconds,
+        runtimeMs: a.runtimeMs ?? null,
+        memoryKb: a.memoryKb ?? null,
         platformSubmissionId: a.externalId,
         source: a.provenance,
         ...(a.code ? { code: a.code } : {}),

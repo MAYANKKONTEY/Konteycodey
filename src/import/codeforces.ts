@@ -24,6 +24,8 @@ export function summarizeGroup(g: CodeforcesProblemGroup) {
       submittedAt: new Date(s.creationTimeSeconds * 1000).toISOString(),
       externalId: String(s.id),
       platformVerdict: s.verdict ?? null,
+      runtimeMs: s.timeConsumedMillis ?? null,
+      memoryKb: s.memoryConsumedBytes === undefined ? null : Math.round(s.memoryConsumedBytes / 1024),
       provenance: 'extracted' as const,
     })),
   };

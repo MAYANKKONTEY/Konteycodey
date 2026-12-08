@@ -3,26 +3,23 @@ import { breakdown, type BreakdownRow, type Dimension } from '../../core/analyti
 import { formatDuration, formatLocalDate } from '../../core/format';
 import { BarList, ChartCard, DataTable } from '../../ui/charts';
 import { Card, EmptyState, Segmented } from '../../ui/components';
-import { href } from '../../ui/router';
 import { useLibrary } from '../../ui/useLibrary';
+import { groupHref } from './GroupPage';
 
-const META: Record<Dimension, { title: string; intro: string; param: string | null }> = {
-  platform: { title: 'Platforms', intro: 'Where you practise.', param: 'platform' },
-  subject: { title: 'Subjects', intro: 'Broad areas such as DSA, Programming, Web or DBMS.', param: 'subject' },
+const META: Record<Dimension, { title: string; intro: string }> = {
+  platform: { title: 'Platforms', intro: 'Where you practise.' },
+  subject: { title: 'Subjects', intro: 'Broad areas such as DSA, Programming, Web or DBMS.' },
   topic: {
     title: 'Topics',
     intro: 'A question with several topics counts once in each, so the totals add up to more than your question count.',
-    param: 'topic',
   },
   language: {
     title: 'Languages',
     intro: 'Languages of the solutions you stored. A question solved in two languages counts in both.',
-    param: 'language',
   },
   difficulty: {
     title: 'Difficulty',
     intro: 'Normalized difficulty. Numeric ratings (Codeforces, CodeChef) stay “Custom” — they are never mapped to Easy/Medium/Hard.',
-    param: 'difficulty',
   },
 };
 
@@ -55,8 +52,7 @@ export function BreakdownPage({ dim }: { dim: Dimension }) {
 
   if (!lib) return <p className="text-sm text-muted">Loading…</p>;
 
-  const link = (r: BreakdownRow) =>
-    meta.param && !r.key.startsWith('(') && !r.key.startsWith('other:') ? href('/questions', { [meta.param]: r.key }) : undefined;
+  const link = (r: BreakdownRow) => groupHref(dim, r.key);
 
   const chartRows = rows
     .map((r) => ({ r, v: value(r, metric) }))
