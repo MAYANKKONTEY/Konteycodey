@@ -108,3 +108,33 @@ export async function disconnect(): Promise<void> {
     await db.settings.delete(STATUS_KEY);
   });
 }
+
+const TARGET_KEY = 'github.target';
+
+/**
+ * Records where questions are synced. When the repository, branch or base
+ * folder changes, every question is queued to be written to the new place
+ * (paths and pending removals from the old target no longer apply).
+ * Returns true when the target changed.
+ */
+export async function setSyncTarget(config: Pick<GithubConfig, 'owner' | 'repo' | 'branch' | 'baseFolder'>): Promise<boolean> {
+  const target = `${config.owner}/${config.repo}#${config.branch}:${config.baseFolder}`.toLowerCase();
+  const row = await db.settings.get(TARGET_KEY);
+  if (row?.value === target) return false;
+  await db.transaction('rw', [db.questions, db.syncJobs, db.remoteDeletions, db.settings], async () => {
+    await db.questions.toCollection().modify((q) => {
+      q.sync = { state: 'pending', remotePath: null, lastSyncedAt: null, lastError: null };
+    });
+    await db.syncJobs.clear();
+    await db.remoteDeletions.clear();
+    await db.settings.put({ key: TARGET_KEY, value: target });
+  });
+  return true;
+}
+
+/** Queues every synced question for re-rendering (after a change to what is published). */
+export async function markAllForResync(): Promise<number> {
+  return db.questions.where('sync.state').equals('synced').modify((q) => {
+    q.sync = { ...q.sync, state: 'pending' };
+  });
+}

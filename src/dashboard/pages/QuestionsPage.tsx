@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDuration, formatLocalDate } from '../../core/format';
 import type { Question } from '../../core/model';
 import { PLATFORM_IDS } from '../../core/model';
@@ -14,9 +14,12 @@ import {
   type NormalizedDifficulty,
   type SubmissionStatus,
 } from '../../core/taxonomy';
+import { libraryToMarkdown, questionsToCsv } from '../../core/export';
+import { exportBackup } from '../../db/backup';
 import { db } from '../../db/database';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import { Badge, Button, Card, DifficultyBadge, EmptyState, Input, Select, Stat, StatusBadge } from '../../ui/components';
+import { downloadJson, downloadText, timestampForFilename } from '../../ui/download';
 import { href, navigate } from '../../ui/router';
 
 const PAGE_SIZE = 25;
@@ -53,7 +56,11 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
     difficulty: (params.get('difficulty') as NormalizedDifficulty | null) ?? undefined,
     language: params.get('language') ?? undefined,
     status: (params.get('status') as SubmissionStatus | null) ?? undefined,
+    topic: params.get('topic') ?? undefined,
+    syncState: (params.get('sync') as Question['sync']['state'] | null) ?? undefined,
   };
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [exporting, setExporting] = useState(false);
   const sortParam = params.get('sort');
   const sort = SORT_KEYS.includes(sortParam as SortKey) ? (sortParam as SortKey) : undefined;
   const page = Number(params.get('page') ?? '1') || 1;
@@ -81,6 +88,39 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
 
   const results = useMemo(() => (all ? searchQuestions(all, { query, filters, sort }) : []), [all, query, sort, ...Object.values(filters)]);
   const paged = paginate(results, page, PAGE_SIZE);
+  useEffect(() => {
+    if (!all) return;
+    const ids = new Set(all.map((q) => q.id));
+    setSelected((sel) => (([...sel].every((id) => ids.has(id))) ? sel : new Set([...sel].filter((id) => ids.has(id)))));
+  }, [all]);
+
+  const pageIds = paged.items.map((q) => q.id);
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const toggle = (id: string) =>
+    setSelected((sel) => {
+      const next = new Set(sel);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  async function exportSelected(kind: 'json' | 'csv' | 'md') {
+    setExporting(true);
+    try {
+      const ids = [...selected];
+      const stamp = timestampForFilename();
+      if (kind === 'json') return downloadJson(`konteycodey-selection-${stamp}.json`, await exportBackup(ids));
+      const qs = (await db.questions.bulkGet(ids)).filter((q): q is Question => !!q);
+      if (kind === 'csv') {
+        const attempts = await db.attempts.where('questionId').anyOf(ids).toArray();
+        return downloadText(`konteycodey-questions-${stamp}.csv`, questionsToCsv(qs, attempts), 'text/csv;charset=utf-8');
+      }
+      const solutions = await db.solutions.where('questionId').anyOf(ids).toArray();
+      downloadText(`konteycodey-questions-${stamp}.md`, libraryToMarkdown(qs, solutions), 'text/markdown;charset=utf-8');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   // Facet options come from the records that exist, so every option returns results.
   const facets = useMemo(() => {
@@ -161,6 +201,13 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
                 options={facets.languages.map((l) => [l, languageName(l)])} />
               <FilterSelect label="Status" value={filters.status} onChange={(v) => update({ status: v })}
                 options={SUBMISSION_STATUSES.map((s) => [s, STATUS_LABELS[s]])} />
+              <FilterSelect label="GitHub" value={filters.syncState} onChange={(v) => update({ sync: v })}
+                options={(Object.keys(SYNC_LABELS) as Array<Question['sync']['state']>).map((k) => [k, SYNC_LABELS[k]])} />
+              {filters.topic && (
+                <Button size="sm" onClick={() => update({ topic: undefined })} aria-label={`Remove topic filter ${filters.topic}`}>
+                  Topic: {filters.topic} ×
+                </Button>
+              )}
               <Select aria-label="Sort" value={sort ?? ''} onChange={(e) => update({ sort: e.target.value || undefined })} className="w-auto">
                 <option value="">Sort: {query ? 'Best match' : 'Recently updated'}</option>
                 {SORT_KEYS.map((k) => (
@@ -179,6 +226,23 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
               </span>
             </div>
 
+            {selected.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-3 py-2 text-sm" role="region" aria-label="Selection">
+                <span className="font-medium">{selected.size} selected</span>
+                {selected.size < results.length && (
+                  <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(results.map((q) => q.id)))}>
+                    Select all {results.length} results
+                  </Button>
+                )}
+                <span className="ml-auto flex gap-2">
+                  <Button size="sm" disabled={exporting} onClick={() => void exportSelected('csv')}>Export CSV</Button>
+                  <Button size="sm" disabled={exporting} onClick={() => void exportSelected('md')}>Export Markdown</Button>
+                  <Button size="sm" disabled={exporting} onClick={() => void exportSelected('json')}>Export backup (JSON)</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+                </span>
+              </div>
+            )}
+
             {results.length === 0 ? (
               <EmptyState title="No questions match">Try a different search or clear the filters.</EmptyState>
             ) : (
@@ -186,6 +250,23 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs text-muted">
                     <tr className="border-b border-border">
+                      <th scope="col" className="w-8 px-3 py-2">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all on this page"
+                          checked={allOnPage}
+                          onChange={() =>
+                            setSelected((sel) => {
+                              const next = new Set(sel);
+                              for (const id of pageIds) {
+                                if (allOnPage) next.delete(id);
+                                else next.add(id);
+                              }
+                              return next;
+                            })
+                          }
+                        />
+                      </th>
                       {['Question', 'Platform', 'Subject', 'Topic', 'Difficulty', 'Language', 'Attempts', 'Active time', 'Solved', 'Status', 'GitHub'].map((h) => (
                         <th key={h} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">
                           {h}
@@ -200,6 +281,9 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
                         className="cursor-pointer border-b border-border last:border-0 hover:bg-surface-2"
                         onClick={() => navigate(href(`/q/${q.id}`))}
                       >
+                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" aria-label={`Select ${q.title}`} checked={selected.has(q.id)} onChange={() => toggle(q.id)} />
+                        </td>
                         <td className="max-w-72 px-3 py-2.5">
                           <a href={href(`/q/${q.id}`)} className="block truncate font-medium text-text" onClick={(e) => e.stopPropagation()}>
                             {q.title}

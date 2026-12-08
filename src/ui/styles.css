@@ -18,6 +18,13 @@
   --danger: #d02f3b;
   --success: #1a8f52;
   --warning: #b26b00;
+  /* Heatmap ramp (validated, see src/core/heatmap.ts). */
+  --heat-0: #ebebf0;
+  --heat-1: #a99cf7;
+  --heat-2: #8473ef;
+  --heat-3: #6250dc;
+  --heat-4: #4330b0;
+  --bar: #6553e0;
   color-scheme: light;
 }
 .dark {
@@ -35,6 +42,12 @@
   --danger: #ff6b6b;
   --success: #3ccf86;
   --warning: #f5b544;
+  --heat-0: #1d1e28;
+  --heat-1: #4a3fa6;
+  --heat-2: #6455d6;
+  --heat-3: #8476f5;
+  --heat-4: #b1a8ff;
+  --bar: #8f80ff;
   color-scheme: dark;
 }
 
@@ -53,6 +66,7 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-bar: var(--bar);
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Inter', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 }
