@@ -7,6 +7,7 @@
  * can never run anything (OWASP "CSV injection").
  */
 import type { Attempt, Question, Solution } from './model';
+import { noteSections } from './notes';
 import { PLATFORM_NAMES } from '../platforms/registry';
 import { DIFFICULTY_LABELS, languageName, REVISION_LABELS, STATUS_LABELS, subjectName } from './taxonomy';
 
@@ -36,6 +37,9 @@ export const CSV_COLUMNS = [
   'Saved at',
   'Revision',
   'Company tags',
+  'Concepts',
+  'Assignment',
+  'Assignment part',
   'GitHub path',
 ] as const;
 
@@ -59,6 +63,9 @@ export function questionsToCsv(questions: readonly Question[], attempts: readonl
     q.createdAt,
     REVISION_LABELS[q.revisionStatus],
     q.companyTags.join('; '),
+    (q.concepts ?? []).join('; '),
+    q.assignment?.title ?? null,
+    q.assignment?.part ?? null,
     q.sync.remotePath,
   ]);
   return [CSV_COLUMNS, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
@@ -83,6 +90,7 @@ export function questionToMarkdown(q: Question, solutions: readonly Solution[]):
     ['Link', q.url],
     ['Subject', subjectName(q.subject)],
     ['Topics', q.topics.join(', ') || null],
+    ['Assignment', q.assignment ? `${q.assignment.title}${q.assignment.part ? ` — ${q.assignment.part}` : ''}` : null],
     ['Difficulty', q.platformDifficulty ? `${DIFFICULTY_LABELS[q.difficulty]} (platform: ${q.platformDifficulty})` : DIFFICULTY_LABELS[q.difficulty]],
     ['Status', STATUS_LABELS[q.status]],
     ['Solved', q.solvedAt],
@@ -90,13 +98,7 @@ export function questionToMarkdown(q: Question, solutions: readonly Solution[]):
     ['Space complexity', q.spaceComplexity],
   ];
   for (const [k, v] of meta) if (v) lines.push(`- **${k}:** ${k === 'Link' ? `<${v}>` : mdInline(v)}`);
-  const notes: Array<[string, string | null]> = [
-    ['Approach', q.notes.approach],
-    ['Mistakes', q.notes.mistakes],
-    ['What I learned', q.notes.learned],
-    ['Notes', q.notes.general],
-  ];
-  for (const [k, v] of notes) if (v?.trim()) lines.push('', `### ${k}`, '', v.trim());
+  for (const s of noteSections(q)) lines.push('', `### ${s.heading}`, '', s.body);
   for (const s of [...solutions].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     const fence = fenceFor(s.code);
     const who = s.author === 'ai' ? ' — AI-generated' : '';

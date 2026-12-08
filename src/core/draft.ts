@@ -13,6 +13,7 @@ import {
   PlatformIdSchema,
   ProvenanceSchema,
   SCHEMA_VERSION,
+  SOLVE_AGAIN,
   TRACKED_FIELDS,
   type LearningNotes,
   type Question,
@@ -55,11 +56,20 @@ export const QuestionDraftSchema = z
     solvedAt: z.iso.datetime({ offset: false }).nullable(),
     timeComplexity: optionalText,
     spaceComplexity: optionalText,
+    concepts: cleanList.default([]),
+    /** Part of a multi-part assignment: the assignment's title and this part's label. */
+    assignmentTitle: optionalText.default(null),
+    assignmentPart: optionalText.default(null),
     notes: z.object({
-      approach: optionalText,
+      problem: optionalText.default(null),
+      initialApproach: optionalText.default(null),
       mistakes: optionalText,
+      whyFailed: optionalText.default(null),
+      approach: optionalText,
+      explanation: optionalText.default(null),
       learned: optionalText,
       general: optionalText,
+      canSolveAgain: z.enum(SOLVE_AGAIN).nullable().default(null),
     }),
     revisionStatus: z.enum(REVISION_STATUSES),
     provenance: z.partialRecord(z.enum(TRACKED_FIELDS), ProvenanceSchema),
@@ -73,6 +83,12 @@ export const QuestionDraftSchema = z
     }
     if (d.solvedAt && d.status !== 'accepted') {
       ctx.addIssue({ code: 'custom', path: ['solvedAt'], message: 'Only accepted questions have a solved date' });
+    }
+    if (d.assignmentPart && !d.assignmentTitle) {
+      ctx.addIssue({ code: 'custom', path: ['assignmentTitle'], message: 'Name the assignment this part belongs to' });
+    }
+    if (d.assignmentTitle && d.assignmentTitle.length > 300) {
+      ctx.addIssue({ code: 'custom', path: ['assignmentTitle'], message: 'Assignment title is too long' });
     }
     if (d.solvedAt && new Date(d.solvedAt).getTime() > Date.now() + CLOCK_SKEW_MS) {
       ctx.addIssue({ code: 'custom', path: ['solvedAt'], message: 'Solved date is in the future' });
@@ -136,6 +152,8 @@ function metadataFromDraft(d: QuestionDraft) {
     subtopic: d.subtopic,
     questionType: d.questionType,
     companyTags: d.companyTags,
+    concepts: d.concepts,
+    assignment: d.assignmentTitle ? { title: d.assignmentTitle, part: d.assignmentPart } : null,
     platformDifficulty: d.platformDifficulty,
     difficulty: d.difficulty,
     status: d.status,
@@ -211,6 +229,9 @@ export function draftFromQuestion(q: Question): QuestionDraftInput {
     subtopic: q.subtopic ?? '',
     questionType: q.questionType ?? '',
     companyTags: q.companyTags,
+    concepts: q.concepts ?? [],
+    assignmentTitle: q.assignment?.title ?? '',
+    assignmentPart: q.assignment?.part ?? '',
     platformDifficulty: q.platformDifficulty ?? '',
     difficulty: q.difficulty,
     status: q.status,
@@ -222,10 +243,15 @@ export function draftFromQuestion(q: Question): QuestionDraftInput {
     timeComplexity: q.timeComplexity ?? '',
     spaceComplexity: q.spaceComplexity ?? '',
     notes: {
-      approach: q.notes.approach ?? '',
+      problem: q.notes.problem ?? '',
+      initialApproach: q.notes.initialApproach ?? '',
       mistakes: q.notes.mistakes ?? '',
+      whyFailed: q.notes.whyFailed ?? '',
+      approach: q.notes.approach ?? '',
+      explanation: q.notes.explanation ?? '',
       learned: q.notes.learned ?? '',
       general: q.notes.general ?? '',
+      canSolveAgain: q.notes.canSolveAgain ?? null,
     },
     revisionStatus: q.revisionStatus,
     provenance: q.provenance,
@@ -245,6 +271,9 @@ export function blankDraft(): QuestionDraftInput {
     subtopic: '',
     questionType: '',
     companyTags: [],
+    concepts: [],
+    assignmentTitle: '',
+    assignmentPart: '',
     platformDifficulty: '',
     difficulty: 'unknown',
     status: 'unknown',
@@ -255,7 +284,17 @@ export function blankDraft(): QuestionDraftInput {
     solvedAt: null,
     timeComplexity: '',
     spaceComplexity: '',
-    notes: { approach: '', mistakes: '', learned: '', general: '' },
+    notes: {
+      problem: '',
+      initialApproach: '',
+      mistakes: '',
+      whyFailed: '',
+      approach: '',
+      explanation: '',
+      learned: '',
+      general: '',
+      canSolveAgain: null,
+    },
     revisionStatus: 'none',
     provenance: {},
   };

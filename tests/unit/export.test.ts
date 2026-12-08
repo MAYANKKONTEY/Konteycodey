@@ -56,7 +56,7 @@ describe('Markdown export', () => {
     await addSolution(q.id, { language: 'cpp', code: 'int main(){}', origin: 'revision' });
     const md = questionToMarkdown(q, await listSolutions(q.id));
     expect(md).toContain('## Valid \\*Parentheses\\*');
-    expect(md).toContain('### Approach\n\nUse a stack');
+    expect(md).toContain('### What is the correct approach?\n\nUse a stack');
     expect(md).toContain('````python\nprint("```")\n````');
     expect(md).toContain('```cpp\nint main(){}\n```');
     expect(libraryToMarkdown([q], await listSolutions(q.id), new Date('2026-12-08T00:00:00Z'))).toMatch(/^# konteyCodey export\n\n1 question · exported 2026-12-08/);

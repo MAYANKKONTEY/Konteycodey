@@ -15,6 +15,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../src/db/database';
+import { emptyNotes } from '../../src/core/model';
 import { addSolution, createQuestion, deleteQuestion, patchQuestion } from '../../src/db/questions';
 import { GitHubClient } from '../../src/github/client';
 import { TRAILER } from '../../src/github/commit-message';
@@ -201,7 +202,7 @@ describe.skipIf(!owner || !repo || !write)(`sync engine writing to github.com ($
 
     // 3. A second language and a notes change: one question commit describing both.
     await addSolution(q.id, { language: 'cpp', code: 'class Solution {};\n', origin: 'submitted' });
-    await patchQuestion(q.id, { notes: { approach: 'One pass with a hash map.', mistakes: 'Returned values instead of indices.', learned: '', general: '' } });
+    await patchQuestion(q.id, { notes: { ...emptyNotes(), approach: 'One pass with a hash map.', mistakes: 'Returned values instead of indices.' } });
     const r3 = await engine().run({ includeAnalytics: false });
     expect(r3.commits).toHaveLength(1);
     expect(r3.commits[0]!.message.split('\n')[0]).toMatch(/^docs\(leetcode\): .*Two Sum/);
