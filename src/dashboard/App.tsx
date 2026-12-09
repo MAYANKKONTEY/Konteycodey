@@ -19,6 +19,7 @@ const ImportPage = named(() => import('./pages/ImportPage'), 'ImportPage');
 const QuestionDetailPage = named(() => import('./pages/QuestionDetailPage'), 'QuestionDetailPage');
 const QuestionsPage = named(() => import('./pages/QuestionsPage'), 'QuestionsPage');
 const SettingsPage = named(() => import('./pages/SettingsPage'), 'SettingsPage');
+const StatsPage = named(() => import('./pages/StatsPage'), 'StatsPage');
 const WelcomePage = named(() => import('./pages/WelcomePage'), 'WelcomePage');
 
 const BREAKDOWNS: Record<string, Dimension> = {
@@ -65,6 +66,8 @@ export function App() {
     page = <ActivityPage />;
   } else if (section === 'analytics') {
     page = <AnalyticsPage />;
+  } else if (section === 'stats') {
+    page = <StatsPage />;
   } else if (section === 'github') {
     page = <GitHubPage />;
   } else if (section === 'import') {

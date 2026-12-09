@@ -572,3 +572,48 @@ test('first-run setup: opens on install, saves each choice, then a checklist tra
   const imports = await dashboard('#/import');
   await expect(imports.getByLabel('Username')).toHaveValue('ravi_codes');
 });
+
+test('platform stats: shows what LeetCode and Codeforces report, with source and fetch time', async ({ context, dashboard }) => {
+  // Recorded responses (tests/fixtures), so the test never reaches the real platforms.
+  const fx = (name: string) => readFileSync(`tests/fixtures/${name}`, 'utf8');
+  await context.route('https://leetcode.com/graphql', (route) =>
+    route.request().postData()?.includes('konteyCodeyProfile')
+      ? route.fulfill({ contentType: 'application/json', body: fx('leetcode-profile.json') })
+      : route.fulfill({ status: 503, body: 'blocked in tests' }),
+  );
+  await context.route('https://codeforces.com/api/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('/user.info?handles=tourist')) return route.fulfill({ contentType: 'application/json', body: fx('codeforces-user-info.json') });
+    if (url.includes('/user.rating?handle=tourist')) return route.fulfill({ contentType: 'application/json', body: fx('codeforces-user-rating.json') });
+    return route.fulfill({ status: 503, body: 'blocked in tests' });
+  });
+
+  const page = await dashboard('#/stats');
+  await expect(page.getByRole('region', { name: 'LeetCode' })).toContainText('Add your LeetCode username');
+  await page.evaluate(() =>
+    (globalThis as unknown as { chrome: { storage: { local: { set: (v: object) => Promise<void> } } } }).chrome.storage.local.set({
+      'konteycodey.settings': { leetcodeUsername: 'example_user', codeforcesHandle: 'tourist' },
+    }),
+  );
+  await page.reload();
+
+  const lc = page.getByRole('region', { name: 'LeetCode' });
+  await expect(lc.getByRole('heading', { name: 'LeetCode · example_user' })).toBeVisible();
+  await expect(lc.getByText(/From LeetCode's public profile data .* fetched/)).toBeVisible();
+  await expect(lc.getByText('716', { exact: true })).toBeVisible();
+  await expect(lc.getByText('of 4,138 questions on LeetCode')).toBeVisible();
+  await expect(lc.getByRole('progressbar', { name: 'Hard' })).toHaveAttribute('aria-valuenow', '157');
+  await expect(lc.getByText('Top 0.9%')).toBeVisible();
+  await expect(lc.getByText('In your konteyCodey library: 0 LeetCode questions, 0 solved.')).toBeVisible();
+
+  const cf = page.getByRole('region', { name: 'Codeforces' });
+  await expect(cf.getByText('3,408')).toBeVisible({ timeout: 10_000 });
+  await expect(cf.getByText('legendary grandmaster')).toBeVisible();
+  await expect(cf.getByText('4,009')).toBeVisible();
+  // Personal fields Codeforces also returns are never shown or stored.
+  await expect(page.getByText('Example City')).toHaveCount(0);
+  await shot(page, '19-platform-stats');
+  await cf.getByRole('button', { name: 'Show table' }).click();
+  await expect(cf.getByRole('row')).toHaveCount(312);
+  await expect(cf.getByRole('cell', { name: 'Codeforces Beta Round 2', exact: true })).toBeVisible();
+});

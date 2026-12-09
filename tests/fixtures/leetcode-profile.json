@@ -1,0 +1,54 @@
+{
+ "data": {
+  "allQuestionsCount": [
+   {
+    "difficulty": "All",
+    "count": 4138
+   },
+   {
+    "difficulty": "Easy",
+    "count": 979
+   },
+   {
+    "difficulty": "Medium",
+    "count": 2160
+   },
+   {
+    "difficulty": "Hard",
+    "count": 999
+   }
+  ],
+  "matchedUser": {
+   "username": "example_user",
+   "submitStatsGlobal": {
+    "acSubmissionNum": [
+     {
+      "difficulty": "All",
+      "count": 716
+     },
+     {
+      "difficulty": "Easy",
+      "count": 128
+     },
+     {
+      "difficulty": "Medium",
+      "count": 431
+     },
+     {
+      "difficulty": "Hard",
+      "count": 157
+     }
+    ]
+   },
+   "profile": {
+    "ranking": 96572
+   }
+  },
+  "userContestRanking": {
+   "attendedContestsCount": 27,
+   "rating": 2204.316,
+   "globalRanking": 7693,
+   "topPercentage": 0.9
+  }
+ }
+}

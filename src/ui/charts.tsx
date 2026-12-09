@@ -473,3 +473,122 @@ export function StatTile({ label, value, sub, title }: { label: string; value: R
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Line chart (one series over time): 2px line, crosshair and tooltip
+// ---------------------------------------------------------------------------
+
+export interface LinePoint {
+  key: string;
+  /** Time in ms. */
+  at: number;
+  value: number;
+  title: string;
+  body: string;
+}
+
+function niceStep(range: number, ticks: number): number {
+  const raw = range / Math.max(1, ticks);
+  const exp = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (raw <= m * exp) return m * exp;
+  return 10 * exp;
+}
+
+export function LineChart({ points, height = 200, label }: { points: LinePoint[]; height?: number; label: string }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [active, setActive] = useState<number | null>(null);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => setActive(null), [points.length]);
+  if (points.length === 0) return <p className="text-sm text-muted">No data yet.</p>;
+
+  const axisW = 40;
+  const top = 10;
+  const bottom = 22;
+  const plotW = Math.max(0, width - axisW - 8);
+  const plotH = height - top - bottom;
+  const values = points.map((p) => p.value);
+  const step = niceStep(Math.max(...values) - Math.min(...values) || 100, 4);
+  const lo = Math.floor(Math.min(...values) / step) * step;
+  const hi = Math.max(lo + step, Math.ceil(Math.max(...values) / step) * step);
+  const ticks: number[] = [];
+  for (let t = lo; t <= hi + 1e-9; t += step) ticks.push(t);
+  const t0 = points[0]!.at;
+  const t1 = points[points.length - 1]!.at;
+  const x = (at: number) => axisW + (t1 === t0 ? plotW / 2 : ((at - t0) / (t1 - t0)) * plotW);
+  const y = (v: number) => top + plotH - ((v - lo) / (hi - lo)) * plotH;
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.at).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+
+  // Year labels on the x-axis, thinned to fit.
+  const years: number[] = [];
+  for (let yr = new Date(t0).getFullYear() + 1; yr <= new Date(t1).getFullYear(); yr++) years.push(yr);
+  const yearEvery = Math.max(1, Math.ceil(years.length / Math.max(1, Math.floor(plotW / 48))));
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const cur = active ?? points.length - 1;
+    setActive(Math.max(0, Math.min(points.length - 1, cur + (e.key === 'ArrowLeft' ? -1 : 1))));
+  };
+  const a = active !== null ? points[active] : undefined;
+  const tip: Tip | null = a ? { x: x(a.at), y: y(a.value), title: a.title, body: a.body } : null;
+  const last = points[points.length - 1]!;
+
+  return (
+    <div
+      ref={ref}
+      className="relative rounded-md focus-visible:outline-2 focus-visible:outline-accent"
+      tabIndex={0}
+      role="group"
+      aria-label={`${label}. ${points.length} points, latest ${last.value}. Use the left and right arrow keys to read values, or Show table.`}
+      onKeyDown={onKey}
+      onFocus={() => {
+        setFocused(true);
+        setActive((v) => v ?? points.length - 1);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        setActive(null);
+      }}
+    >
+      {width > 0 && (
+        <svg
+          width={width}
+          height={height}
+          aria-hidden="true"
+          onMouseMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            const mx = e.clientX - r.left;
+            let best = 0;
+            for (let i = 1; i < points.length; i++) if (Math.abs(x(points[i]!.at) - mx) < Math.abs(x(points[best]!.at) - mx)) best = i;
+            setActive(mx >= axisW - 8 ? best : null);
+          }}
+          onMouseLeave={() => !focused && setActive(null)}
+        >
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={axisW} x2={width - 8} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={1} />
+              <text x={axisW - 6} y={y(t) + 3} textAnchor="end" className="fill-subtle text-[10px]">
+                {t}
+              </text>
+            </g>
+          ))}
+          {years.map((yr, i) =>
+            i % yearEvery === 0 ? (
+              <text key={yr} x={x(new Date(yr, 0, 1).getTime())} y={height - 6} textAnchor="middle" className="fill-subtle text-[10px]">
+                {yr}
+              </text>
+            ) : null,
+          )}
+          {a && <line x1={x(a.at)} x2={x(a.at)} y1={top} y2={top + plotH} stroke="var(--border-strong)" strokeWidth={1} />}
+          <path d={path} fill="none" stroke="var(--bar)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {a && <circle cx={x(a.at)} cy={y(a.value)} r={4.5} fill="var(--bar)" stroke="var(--surface)" strokeWidth={2} />}
+        </svg>
+      )}
+      <Tooltip tip={tip} />
+    </div>
+  );
+}
+
+export function lineTable(points: LinePoint[], columns: [string, string]) {
+  return <DataTable columns={columns} rows={[...points].reverse().map((p) => [p.title, p.value])} />;
+}

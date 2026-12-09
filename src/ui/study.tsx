@@ -179,7 +179,7 @@ export function GoalMeter({ label, value, target }: { label: string; value: numb
       <div className="flex justify-between">
         <span className="text-muted">{label}</span>
         <span className="tabular-nums">
-          {value} / {target}
+          {value.toLocaleString()} / {target.toLocaleString()}
         </span>
       </div>
       <div

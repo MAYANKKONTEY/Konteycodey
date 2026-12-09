@@ -32,6 +32,7 @@ const GROUPS: Array<{ label?: string; items: NavItem[] }> = [
     items: [
       { id: 'activity', label: 'Activity', to: '/activity' },
       { id: 'analytics', label: 'Analytics', to: '/analytics' },
+      { id: 'stats', label: 'Platform stats', to: '/stats' },
       { id: 'github', label: 'GitHub', to: '/github' },
     ],
   },
