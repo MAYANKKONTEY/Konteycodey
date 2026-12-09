@@ -406,3 +406,68 @@ test('optional AI assistant: off by default, previews the request, labels the an
   await expect(page.locator('details pre').nth(1)).toContainText('"thisWeek"');
   await expect(page.locator('details pre').nth(1)).not.toContainText('Two Sum');
 });
+
+test('page sample: saves a cleaned copy of a supported page and refuses assessment pages', async ({ context, extensionId }) => {
+  // A stand-in page (not NextWave's real structure) holding everything the cleaner must remove.
+  const page = `<!doctype html><html><head><title>Two Sum | Ravi Kumar</title>
+    <meta name="csrf-token" content="s3cr3tvalue"><meta name="viewport" content="width=device-width">
+    <link rel="stylesheet" href="/app.css?v=1"><style>.q{color:red}</style>
+    <script>window.__SESSION__ = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8";</script></head>
+    <body><!-- build abc -->
+      <header data-testid="profile">Hi Ravi Kumar · ravi@example.com · 9876543210 <img src="/avatar/ravi.png?sig=xyz" alt="Ravi"></header>
+      <main class="question-page" data-question-id="0d4c6a2e-6c6b-4f0e-9a7d-3c2b1a0f9e8d">
+        <h1 class="q">Two Sum</h1><p>Return indices. Answer modulo 1000000007.</p>
+        <a href="/practice/next?q_id=42&token=abc">Next</a>
+        <select id="lang"><option value="PYTHON" selected>Python</option><option value="CPP">C++</option></select>
+        <textarea id="notes">my private draft</textarea>
+        <input id="search" value="typed text"><input type="hidden" name="csrf" value="csrf-123">
+        <button onclick="steal()">Submit</button>
+        <div id="host"></div>
+        <iframe src="/editor?session=abc"></iframe>
+      </main>
+      <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<b>inside</b>';</script>
+    </body></html>`;
+  await context.route('https://learning.ccbp.in/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: page }));
+  const site = await context.newPage();
+  await site.goto('https://learning.ccbp.in/practice/question?q_id=42&s_id=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8');
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await site.bringToFront();
+  await popup.reload();
+  await expect(popup.getByText('NextWave', { exact: true })).toBeVisible();
+  // Open by default on NextWave, the platform that needs samples most.
+  await expect(popup.getByText('Help add NextWave support: save a page sample')).toBeVisible();
+  await popup.getByLabel('What is on screen?').selectOption('after_accepted');
+  await popup.getByLabel(/Words to hide/).fill('Ravi Kumar, Ravi');
+  await popup.setViewportSize({ width: 360, height: 760 });
+  await shot(popup, '14-page-sample');
+  const [download] = await Promise.all([popup.waitForEvent('download'), popup.getByRole('button', { name: 'Save cleaned sample' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^konteycodey-sample-nextwave-after-accepted-\d{8}-\d{6}\.html$/);
+  await expect(popup.getByText(/Saved konteycodey-sample-nextwave.*Open it and search for your name/)).toBeVisible();
+  const html = readFileSync(await download.path(), 'utf8');
+
+  // Kept: page structure, question text, ids, option values, a note of what is missing.
+  expect(html).toContain('class="question-page"');
+  expect(html).toContain('data-question-id="0d4c6a2e-6c6b-4f0e-9a7d-3c2b1a0f9e8d"');
+  expect(html).toContain('Answer modulo 1000000007');
+  expect(html).toContain('<option value="PYTHON"');
+  expect(html).toContain('href="https://learning.ccbp.in/practice/next?q_id=42&amp;token=[hidden]"');
+  expect(html).toContain('Page: https://learning.ccbp.in/practice/question?q_id=42&s_id=[token]');
+  expect(html).toContain('Scenario: After an accepted (passed) submission');
+  expect(html).toContain('Open shadow roots not copied: 1');
+  expect(html).toContain('Frames not copied: https://learning.ccbp.in/editor?session=[hidden]');
+  // Removed: personal data, secrets, scripts, styles, images, typed values, handlers, comments.
+  for (const gone of ['Ravi', 'ravi@example.com', '9876543210', 's3cr3tvalue', 'csrf-123', 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8', '<script', '<style', '<link', '<iframe', 'avatar', 'typed text', 'my private draft', 'onclick', 'steal()', 'build abc', 'konteycodey-pill']) {
+    expect(html, `sample should not contain ${gone}`).not.toContain(gone);
+  }
+  expect(html).toContain('Hi [hidden] · [email] · [phone]');
+  expect(html).toContain('data-kc-removed="image"');
+  expect(html).toMatch(/<head><meta charset="utf-8">/);
+
+  // Exam and assessment pages are never copied.
+  await site.goto('https://learning.ccbp.in/assessment/123');
+  await popup.reload();
+  await popup.getByRole('button', { name: 'Save cleaned sample' }).click();
+  await expect(popup.getByText('This looks like an exam or assessment page, so konteyCodey will not copy it.')).toBeVisible();
+});

@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { PlatformIdSchema } from './model';
+import { MAX_HIDE_WORD_LENGTH, MAX_HIDE_WORDS, SAMPLE_SCENARIOS } from './page-sample';
 
 const text = (max: number) => z.string().max(max);
 const isoTime = z.iso.datetime({ offset: false });
@@ -62,6 +63,12 @@ export const TabMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('tracker.start') }),
   z.object({ type: z.literal('tracker.stop') }),
   z.object({ type: z.literal('capture.request') }),
+  /** Build a cleaned page sample (src/core/page-sample.ts) for the user to download. */
+  z.object({
+    type: z.literal('sample.build'),
+    scenario: z.enum(SAMPLE_SCENARIOS),
+    hideWords: z.array(z.string().max(MAX_HIDE_WORD_LENGTH)).max(MAX_HIDE_WORDS),
+  }),
 ]);
 export type TabMessage = z.infer<typeof TabMessageSchema>;
 

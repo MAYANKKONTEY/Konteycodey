@@ -6,6 +6,8 @@ import { PageTracker } from '../content/page-tracker';
 import { Pill, type PillResult } from '../content/pill';
 import type { PageInfo, SaveResult, SubmissionCheck } from '../background/page-intel';
 import { PLATFORM_HOST_PERMISSIONS } from '../platforms/hosts';
+import { detectFromUrl } from '../platforms/registry';
+import { buildPageSample } from '../content/page-sample';
 
 /** How often results are checked while the tab is visible (the background caches for 20 s). */
 const CHECK_MS = 30_000;
@@ -220,6 +222,15 @@ export default defineContentScript({
           return reply(tracker.stopManual().then(status));
         case 'capture.request':
           return reply(review());
+        case 'sample.build':
+          return reply(
+            buildPageSample(document, {
+              platformId: detectFromUrl(location.href)?.platformId ?? 'other',
+              scenario: parsed.data.scenario,
+              hideWords: parsed.data.hideWords,
+              extensionVersion: browser.runtime.getManifest().version,
+            }),
+          );
       }
     });
 

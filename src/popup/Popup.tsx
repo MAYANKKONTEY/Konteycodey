@@ -4,6 +4,9 @@ import { formatDuration, formatLocalDateTime, isSameLocalDay } from '../core/for
 import { todayKey } from '../core/heatmap';
 import { revisionQueue } from '../core/insights';
 import type { TabMessage, TrackerStatus } from '../core/messages';
+import { parseHideWords, SAMPLE_SCENARIO_LABELS, SAMPLE_SCENARIOS, type SampleScenario } from '../core/page-sample';
+import { projectDocUrl } from '../core/project';
+import type { SampleResult } from '../content/page-sample';
 import { loadSettings } from '../core/settings';
 import { languageName, STATUS_LABELS, type SubmissionStatus } from '../core/taxonomy';
 import { clock } from '../core/tracker';
@@ -222,6 +225,8 @@ export function Popup() {
                 Save this question
               </Button>
             )}
+
+            <SampleSaver tabId={tab.id} platformName={PLATFORM_NAMES[supported.platformId]} open={supported.platformId === 'nextwave'} />
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -277,6 +282,81 @@ export function Popup() {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Saves a cleaned copy of the page (src/core/page-sample.ts) to the user's
+ * computer, so they can share real page structure with whoever builds
+ * support for the site. Nothing is uploaded.
+ */
+function SampleSaver({ tabId, platformName, open }: { tabId: number | null; platformName: string; open: boolean }) {
+  const [scenario, setScenario] = useState<SampleScenario>('question_before_submit');
+  const [hide, setHide] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setNote(null);
+    const r = await toTab<SampleResult>(tabId, { type: 'sample.build', scenario, hideWords: parseHideWords(hide) });
+    setBusy(false);
+    if (!r) return setNote({ text: 'Reload the page, then try again.', ok: false });
+    if (!r.ok) return setNote({ text: r.error, ok: false });
+    const url = URL.createObjectURL(new Blob([r.html], { type: 'text/html' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = r.fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    setNote({ text: `Saved ${r.fileName} (${Math.max(1, Math.round(r.stats.bytes / 1024))} KB) to your Downloads. Open it and search for your name before you share it.`, ok: true });
+  }
+
+  return (
+    <details open={open} className="rounded-md border border-border px-2.5 py-2 text-xs">
+      <summary className="cursor-pointer font-medium text-text">Help add {platformName} support: save a page sample</summary>
+      <div className="mt-2 flex flex-col gap-2 text-muted">
+        <p>
+          Saves a cleaned copy of this page to your computer. Scripts, images, form values, e-mails, phone numbers and tokens are removed. Nothing is
+          sent anywhere.{' '}
+          <a className="text-accent hover:underline" href={projectDocUrl('docs/page-samples.md')} target="_blank" rel="noreferrer">
+            How to share it
+          </a>
+        </p>
+        <label className="flex flex-col gap-1">
+          <span>What is on screen?</span>
+          <select
+            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-text"
+            value={scenario}
+            onChange={(e) => setScenario(e.target.value as SampleScenario)}
+          >
+            {SAMPLE_SCENARIOS.map((s) => (
+              <option key={s} value={s}>
+                {SAMPLE_SCENARIO_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span>Words to hide (your name, roll number), separated by commas</span>
+          <input
+            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-text"
+            value={hide}
+            onChange={(e) => setHide(e.target.value)}
+            placeholder="e.g. Your Name, 21XX1A0501"
+            autoComplete="off"
+          />
+        </label>
+        <Button size="sm" onClick={save} disabled={busy || tabId === null}>
+          {busy ? 'Cleaning…' : 'Save cleaned sample'}
+        </Button>
+        {note && (
+          <p role="status" className={note.ok ? 'text-text' : 'text-danger'}>
+            {note.text}
+          </p>
+        )}
+      </div>
+    </details>
   );
 }
 
