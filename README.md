@@ -1,115 +1,144 @@
-# konteyCodey
+<div align="center">
 
-**Solve. Track. Learn. Prove.** A Chrome extension that records your coding practice across NextWave, LeetCode, HackerRank, CodeChef and Codeforces, keeps it in a local library you own, and mirrors it to your own GitHub repository as a permanent, commit-by-commit record.
+<img src="./src/assets/logo.png" alt="konteyCodey logo" width="96" />
 
-> Status: Phases 0–7 built, Phase 8 prepared (privacy policy, store listing, zip); see [docs/06-roadmap.md](docs/06-roadmap.md) for exactly what is verified and what is not. Not yet done: automatic NextWave question detection (needs real page snapshots), a sync against github.com itself (tested against a fake GitHub API; `npm run test:live` needs your token), and the Chrome Web Store submission (needs your developer account).
+<h1>konteyCodey</h1>
 
-![Overview](docs/screenshots/07-overview.png)
+<p><b>Solve. Track. Learn. Prove.</b><br/>
+A Chrome extension that records your coding practice on NextWave, LeetCode, HackerRank, CodeChef and Codeforces,<br/>keeps it in a local library you own, and mirrors it to your own GitHub repo, one commit per thing you learned.</p>
 
-## Install (2 minutes, no coding)
+![License](https://img.shields.io/github/license/MAYANKKONTEY/Konteycodey)
+![Last commit](https://img.shields.io/github/last-commit/MAYANKKONTEY/Konteycodey)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![Manifest V3](https://img.shields.io/badge/Chrome-Manifest_V3-4285F4?logo=googlechrome&logoColor=white)
+![Stars](https://img.shields.io/github/stars/MAYANKKONTEY/Konteycodey?style=social)
 
-1. Open **[Releases → latest](https://github.com/MAYANKKONTEY/Konteycodey/releases/latest)** and download `konteycodey-<version>-chrome.zip` (under *Assets*).
-2. Unzip it into a folder you will keep, for example `Documents/konteyCodey`. Chrome runs the extension from this folder, so do not delete it.
-3. In Chrome, Edge or Brave open `chrome://extensions` and turn on **Developer mode** (top right).
-4. Click **Load unpacked** and choose the unzipped folder (the one that contains `manifest.json`).
-5. Click the puzzle-piece icon in the toolbar and pin **konteyCodey**.
+<p>
+<a href="#-install-2-minutes-no-coding">Install</a> ·
+<a href="#-quick-start">Quick start</a> ·
+<a href="#-features">Features</a> ·
+<a href="#-how-it-works">How it works</a> ·
+<a href="#-build-from-source">Build</a> ·
+<a href="#-contributing">Contribute</a>
+</p>
 
-The dashboard opens on its own. Your library stays in your browser; nothing is sent anywhere until you connect GitHub.
+<img src="./docs/screenshots/07-overview.png" alt="konteyCodey dashboard overview" width="100%" />
 
-**Updating:** export a backup first (Dashboard → Settings → Export backup). Unzip the new version **into the same folder**, replacing the files, then press the reload icon on konteyCodey in `chrome://extensions`. Your library is kept, because Chrome ties it to that folder.
+</div>
 
-No release yet, or want the newest code? See [Build from source](#build-from-source-developers).
+---
 
-## Quick start
+## 💡 Why
 
-**On NextWave (learning.ccbp.in)**
+You solve hundreds of problems across five sites, and none of it adds up to one record. konteyCodey turns each solve into a structured entry (code, attempts, time, what you learned), tells you what to revise and when, and publishes it to GitHub as proof of work. No servers, no account, no analytics: your data stays in your browser until **you** connect GitHub.
 
-1. Open a coding question.
-2. Click konteyCodey in the toolbar → **Start timer**. NextWave questions are not recognised automatically yet, so the timer starts when you press it.
-3. Solve the question on NextWave as usual.
-4. Click konteyCodey → **Save this question**. The form opens with the page's link and title. Paste your code if it was not read from the editor, choose the result, write what you learned, and **Save question**.
+## 📦 Install (2 minutes, no coding)
 
-**On LeetCode, HackerRank, CodeChef and Codeforces** question pages are recognised: the timer starts by itself and a small *Question detected* card offers **Save**. On Codeforces and LeetCode, add your handle on the dashboard's **Import** page to have results detected.
+1. Open **[Releases → latest](https://github.com/MAYANKKONTEY/Konteycodey/releases/latest)** and download `konteycodey-<version>-chrome.zip` under *Assets*.
+2. Unzip it into a folder you will keep (e.g. `Documents/konteyCodey`). Chrome runs the extension from there.
+3. In Chrome, Edge or Brave, open `chrome://extensions` and switch on **Developer mode**.
+4. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`).
+5. Pin **konteyCodey** from the puzzle-piece menu. The dashboard opens by itself.
 
-**Anywhere else**: Dashboard → **New question** to add one by hand.
+<details>
+<summary><b>Updating to a new version</b></summary>
 
-Then, when you are ready: [connect GitHub](#connect-github) to keep a permanent public or private record, and export a backup from **Settings** now and then.
+Export a backup first (Dashboard → Settings → Export backup). Unzip the new version **into the same folder**, replacing the files, then press reload on konteyCodey in `chrome://extensions`. Your library is kept, because Chrome ties it to that folder.
+</details>
 
-## Features
+No release yet, or want the newest code? → [Build from source](#-build-from-source).
 
-**Tracking**
-- Active-time tracker on recognised question pages: counts only while the tab is visible, focused and you interacted in the last 2 minutes (configurable). Stops on exam/assessment pages. Start it by hand on any page of the five platforms (popup → Start timer).
-- In-page **Question detected** card with a live clock: platform, subject, difficulty, language, result and capture status, with **Review**, **Save** and **Dismiss**. The toolbar popup shows the question, result, today's coding time and revisions due.
-- **Save** reads the code from the page's editor (Monaco, CodeMirror 5 or Ace public API, read-only) and opens a pre-filled form. Nothing is ever typed, clicked or submitted for you.
-- **Submission results** from public data while you are on a question page: Codeforces (every verdict) and LeetCode (accepted only), with your handle set. **Capture modes**: *manual* (nothing is saved until you click) or *automatic* (saved after a verified Accepted result).
+## 🚀 Quick start
 
-**Library**
-- Capture form with every PRD field; values are labelled by origin (*from platform*, *auto-filled*, *suggested*, *by you*). Empty stays unknown — difficulty, attempts and complexity are never guessed.
-- Question details from public APIs (LeetCode, HackerRank, CodeChef) fill only empty fields.
-- Imports: full Codeforces submission history (every verdict becomes an attempt), LeetCode's last 20 accepted.
-- Append-only solutions (original never changes), attempts, per-question history, duplicate detection, search, filters (including a saved / solved / updated date range), multi-select export.
-- Learning notes with the PRD prompts (*What was the problem? What did I get wrong? Why did my first approach fail? What is the correct approach? What did I learn? Can I solve this again without help?*), related concepts, and links between the parts of one assignment. Notes render as safe Markdown.
-- Time to first solve, derived only from recorded evidence (otherwise shown as unknown).
+| Where | What happens |
+|---|---|
+| **LeetCode · HackerRank · CodeChef · Codeforces** | Question pages are recognised. The timer starts on its own and a *Question detected* card offers **Save**. Add your handle on **Import** to get Codeforces/LeetCode results. |
+| **NextWave** (learning.ccbp.in) | Popup → **Start timer**, solve as usual, then popup → **Save this question**. The form opens with the link and title filled in. |
+| **Anywhere else** | Dashboard → **New question** to add one by hand. |
 
-**Dashboards**
-- Overview, activity calendar with three separate sources (practice / konteyCodey commits / GitHub contributions), weekly report, recommendations.
-- Breakdowns by platform, subject, topic, language and difficulty, each with a drill-down page (monthly progress, outcomes, most/least practised topics, language comparison); daily/weekly/monthly activity; tracked sessions; heatmap by questions practised, solved, attempts or active minutes.
-- Analytics: spaced-repetition queue (1, 3, 7, 14, 30, 60, 120 days by default, configurable), weak and strong topics, recurring mistakes — rule-based, with the evidence shown.
-- Every chart has a table view and keyboard-readable tooltips.
+Then [connect GitHub](#-connect-github) for a permanent record, and export a backup from **Settings** now and then.
 
-**GitHub**
-- Connect with a fine-grained token or your own GitHub App (device flow); GitHub access is an optional permission requested only then.
-- One meaningful commit per learning-record change (`docs(leetcode): add Two Sum solution`), no empty or duplicate commits, analytics commits only when numbers change.
-- Folders by platform / subject / topic / difficulty with `metadata.json`, solutions, attempts, notes and history; `Analytics/` JSON, heatmap SVGs and a portfolio README.
-- Contribution dashboard: konteyCodey commits, streaks, files, questions documented, GitHub's own contribution calendar — and which commits will not count, and why.
-- Offline-safe queue with backoff; tokens never leave the extension's storage.
+<table>
+<tr>
+<td width="50%"><img src="./docs/screenshots/10-page-card.png" alt="Question detected card on a problem page" /><br/><sub><b>Question detected</b> card with live timer</sub></td>
+<td width="50%"><img src="./docs/screenshots/02-capture-form.png" alt="Capture form" /><br/><sub><b>Capture form</b>, every field labelled by where it came from</sub></td>
+</tr>
+<tr>
+<td><img src="./docs/screenshots/08-activity.png" alt="Activity calendar" /><br/><sub><b>Activity</b>: practice, commits and GitHub contributions</sub></td>
+<td><img src="./docs/screenshots/09-github-connect.png" alt="GitHub connect page" /><br/><sub><b>GitHub sync</b> to a repo you pick</sub></td>
+</tr>
+</table>
 
-**Optional AI assistant** (off by default, your own Anthropic API key): explain or review a solution, suggest an optimized version, write a weekly review from aggregate numbers. You see exactly what will be sent before anything is sent; answers are labelled AI-generated with the model that wrote them, kept apart from your notes and never synced. Details: [docs/05-security.md](docs/05-security.md).
+## ✨ Features
 
-**Data**: JSON backup/restore, CSV and Markdown export (whole library or selection), delete everything.
+- **Smart timer**: counts only while the tab is visible, focused and you were active in the last 2 minutes. Pauses on exam/assessment pages.
+- **One-click capture**: reads your code from the page's editor (Monaco, CodeMirror 5, Ace), read-only. Nothing is ever typed, clicked or submitted for you.
+- **Honest data**: difficulty, attempts and complexity are never guessed. Unknown stays unknown.
+- **Imports**: full Codeforces history (every verdict) and LeetCode's last 20 accepted.
+- **Learning notes**: guided prompts (*what did I get wrong? why did my first approach fail?*), safe Markdown, append-only solution history.
+- **Spaced repetition**: revision queue at 1, 3, 7, 14, 30, 60, 120 days (configurable), plus weak/strong topics and recurring mistakes, with the evidence shown.
+- **Dashboards**: overview, heatmaps, weekly report, drill-downs by platform, subject, topic, language and difficulty. Every chart has a table view.
+- **GitHub mirror**: one meaningful commit per change (`docs(leetcode): add Two Sum solution`), organised folders, analytics JSON, heatmap SVGs and a portfolio README. Offline-safe queue with backoff.
+- **Optional AI assistant** (off by default, your own Anthropic key): explain, review or optimise a solution. You preview exactly what is sent; answers are labelled and never synced.
+- **Your data, portable**: JSON backup/restore, CSV and Markdown export, delete everything.
 
-## Build from source (developers)
+<details>
+<summary><b>More screenshots</b></summary>
 
-Requirements: Node.js 22+, Chrome or another Chromium browser.
+| | |
+|---|---|
+| ![All questions](./docs/screenshots/04-all-questions.png) | ![Question detail](./docs/screenshots/03-question-detail.png) |
+| ![Platform breakdown](./docs/screenshots/11-platform-detail.png) | ![Toolbar popup](./docs/screenshots/06-popup.png) |
+| ![AI answer](./docs/screenshots/13-ai-answer.png) | ![Settings](./docs/screenshots/05-settings.png) |
+</details>
 
-```bash
-npm install
+## 🧠 How it works
+
+```mermaid
+flowchart LR
+    A[Problem page<br/>5 platforms] -->|content script:<br/>timer + editor read| B[Background<br/>service worker]
+    P[Public APIs<br/>LC · CF · HR · CC] -->|metadata & verdicts| B
+    B --> D[(IndexedDB library<br/>Dexie)]
+    D --> UI[Dashboard & popup<br/>React]
+    D -->|sync queue| G[Your GitHub repo]
+    UI -.->|opt-in, previewed| AI[Anthropic API]
 ```
 
+Content scripts detect the question and track active time. The background worker saves records to a local IndexedDB library and enriches them from public platform APIs. The dashboard reads that library. When GitHub is connected, a queue turns each change into one commit in a repo you choose. Deep dive: [docs/02-architecture.md](./docs/02-architecture.md).
+
+## 🔗 Connect GitHub
+
+1. Create a repo for your record, e.g. `coding-journey` (private recommended). If you forked this project, use a different name: GitHub names are case-insensitive, so `konteyCodey` and `Konteycodey` clash.
+2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): *Only select repositories* → that repo; **Contents: Read and write**.
+3. Dashboard → **GitHub** → Allow GitHub access → paste the token → pick the repo → **Connect and sync**.
+
+Commits count on your contribution graph only on the default branch of a non-fork repo. The GitHub page warns you otherwise. Details: [docs/04-github.md](./docs/04-github.md).
+
+## 🛠 Build from source
+
+Requires **Node.js 22+** and a Chromium browser.
+
 ```bash
+git clone https://github.com/MAYANKKONTEY/Konteycodey.git
+cd Konteycodey
+npm install
 npm run build
 ```
 
-Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `.output/chrome-mv3`.
-
-For development with auto-reload:
+Load `.output/chrome-mv3` with **Load unpacked**. For auto-reload while developing:
 
 ```bash
 npm run dev
 ```
 
-## Connect GitHub
-
-1. Create a repository for your record on GitHub, for example `coding-journey` (private recommended), or use an existing one with a folder such as `practice`. If you forked this project, give the record repository a different name: GitHub names are case-insensitive, so `konteyCodey` and `Konteycodey` clash.
-2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): *Only select repositories* → that repository; *Repository permissions* → **Contents: Read and write**.
-3. Dashboard → **GitHub** → Allow GitHub access → paste the token → pick the repository → Connect and sync.
-
-Commits count on your contribution graph only on the default branch of a non-fork repository; the GitHub page warns otherwise. Details: [docs/04-github.md](docs/04-github.md).
-
-## Tests
+<details>
+<summary><b>Tests & release</b></summary>
 
 ```bash
-npm test
-```
-
-```bash
-npm run typecheck
-```
-
-End-to-end tests build the extension and drive it in Chromium (platform and GitHub hosts are blocked; stand-in pages are served locally). First run only: `npx playwright install chromium`.
-
-```bash
-npm run test:e2e
+npm test             # unit tests (Vitest)
+npm run typecheck    # TypeScript
+npm run test:e2e     # builds and drives the extension in Chromium (first run: npx playwright install chromium)
 ```
 
 Live test against github.com (dry run unless `KC_LIVE_WRITE=1`; writes only to a temporary branch that is deleted afterwards):
@@ -118,36 +147,60 @@ Live test against github.com (dry run unless `KC_LIVE_WRITE=1`; writes only to a
 KC_LIVE_REPO=owner/repo KC_LIVE_TOKEN=<fine-grained token> npm run test:live
 ```
 
-## Release
+`npm run zip` produces `.output/konteycodey-<version>-chrome.zip`. On every merge to `main`, the **Release** workflow builds and, if `package.json` has a new version, publishes `v<version>` with the zip attached. Store listing: [docs/store-listing.md](./docs/store-listing.md).
+</details>
 
-```bash
-npm run zip
+## 🗂 Project structure
+
+```text
+src/
+├── entrypoints/   # background, content scripts, dashboard & popup entry
+├── content/       # page tracker, editor reader, in-page card
+├── platforms/     # NextWave, LeetCode, HackerRank, CodeChef, Codeforces
+├── import/        # Codeforces & LeetCode history import
+├── db/            # IndexedDB (Dexie): questions, sessions, drafts, backup
+├── core/          # analytics, heatmap, search, notes, export, tracker
+├── github/        # auth, sync engine, commit messages, rendering
+├── ai/            # optional Anthropic client
+├── dashboard/     # React dashboard pages
+└── popup/         # toolbar popup
+docs/              # architecture, data model, security, roadmap, privacy
+tests/             # unit, e2e (Playwright), live GitHub
 ```
 
-Produces `.output/konteycodey-<version>-chrome.zip`. You do not need to do this by hand for GitHub: on every merge to `main`, the **Release** workflow checks and builds the extension and, if `package.json` has a version with no release yet, publishes release `v<version>` with the zip attached. To ship an update, raise `version` in `package.json` and merge. The same zip is what you upload to the Chrome Web Store. Listing text, permission justifications and data disclosures: [docs/store-listing.md](docs/store-listing.md). Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md).
+**Stack:** TypeScript · React 19 · WXT · Tailwind CSS 4 · Dexie · Zod · Vitest · Playwright
 
-## Documentation
+## 🧭 Status & limitations
 
-| Doc | Contents |
-|---|---|
-| [01-feasibility](docs/01-feasibility.md) | NextWave findings, platform comparison, risks |
-| [02-architecture](docs/02-architecture.md) | System design, modules, folder structure, decisions |
-| [03-data-model](docs/03-data-model.md) | Records, indexes, duplicate rules, analytics formulas, backup format |
-| [04-github](docs/04-github.md) | Record repository layout, commit policy, sync engine, contribution tracking, implementation status |
-| [05-security](docs/05-security.md) | GitHub auth, token storage, permissions, privacy |
-| [06-roadmap](docs/06-roadmap.md) | Phase status, what is verified and how, inputs needed |
-| [PRIVACY](docs/PRIVACY.md) | Privacy policy |
-| [store-listing](docs/store-listing.md) | Chrome Web Store text, permission justifications, data disclosures |
+- [x] Tracking, capture, library, dashboards, analytics, GitHub sync engine, AI assistant, export
+- [x] Privacy policy, store listing and release zip prepared
+- [ ] Automatic NextWave question detection (needs real page snapshots; manual timer and capture work)
+- [ ] Sync verified against github.com itself (tested against a fake GitHub API so far)
+- [ ] Chrome Web Store submission
 
-## Limitations
+<details>
+<summary><b>Known limitations</b></summary>
 
-- **NextWave**: no automatic question detection or capture until real page snapshots are available (01-feasibility.md §1). Manual timer and manual capture work.
-- **Submission results** are never read from platform pages (their structure is unverified); outcomes come from you, Codeforces' public API (every verdict) or LeetCode's public recent-accepted list (accepted only). HackerRank, CodeChef and NextWave results come from you.
-- **LeetCode** exposes only the last 20 accepted submissions publicly; no code, failures or attempt counts.
-- **GitHub** sync has not yet been run against github.com from this project; run `npm run test:live` or one sync from the dashboard and check the repository.
-- **AI assistant**: tested with a stubbed API; no real answer from Claude has been checked from this project (needs your key). Answers can be wrong; they are always labelled.
+- Submission results are never scraped from pages. They come from you, Codeforces' public API (every verdict) or LeetCode's public recent-accepted list (accepted only).
+- LeetCode exposes only the last 20 accepted submissions publicly: no code, failures or attempt counts.
+- The AI assistant is tested with a stubbed API; answers can be wrong and are always labelled.
 - Time is an estimate of active time, labelled as such.
 
-## Privacy
+Full detail: [docs/06-roadmap.md](./docs/06-roadmap.md).
+</details>
 
-No analytics, no servers. The extension can only see the five platform domains; GitHub access is added only when you connect. Requests to platforms and GitHub never carry your browser cookies. The optional AI assistant sends a request to api.anthropic.com only when you press Send, with what the preview showed. Full policy: [docs/PRIVACY.md](docs/PRIVACY.md). Your data stays in this browser until you connect GitHub, and then goes only to the repository you pick. Uninstalling the extension deletes its local data, so export a backup from **Settings** first.
+## 🔒 Privacy
+
+No analytics, no servers. The extension sees only the five platform domains; GitHub access is an optional permission added only when you connect. Requests never carry your browser cookies. The AI assistant contacts `api.anthropic.com` only when you press Send. Uninstalling deletes local data, so export a backup first. Full policy: [docs/PRIVACY.md](./docs/PRIVACY.md) · Security: [docs/05-security.md](./docs/05-security.md).
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome. Fork, create a branch, run `npm test && npm run typecheck`, and open a PR. New platform support lives in `src/platforms/`.
+
+## 📄 License
+
+[MIT](./LICENSE): free to use, modify and share.
+
+<div align="center">
+<sub>Built by <a href="https://github.com/MAYANKKONTEY">Mayank Kontey</a> · <a href="https://www.linkedin.com/in/mayank-kontey-312770370/">LinkedIn</a></sub>
+</div>
