@@ -49,6 +49,12 @@ jobs:
       - if: steps.version.outputs.exists == 'false'
         run: npm test
       - if: steps.version.outputs.exists == 'false'
+        name: Build the zip
+        # The shared GitHub App's public client ID and slug (repository variables,
+        # not secrets; see docs/maintainer.md). Unset: the zip offers token sign-in only.
+        env:
+          WXT_GITHUB_APP_CLIENT_ID: ${{ vars.KONTEYCODEY_APP_CLIENT_ID }}
+          WXT_GITHUB_APP_SLUG: ${{ vars.KONTEYCODEY_APP_SLUG }}
         run: npm run zip
       - if: steps.version.outputs.exists == 'false'
         name: Create the release

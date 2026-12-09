@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { commitStats, dayKey, monthKey, streaks, weekStart } from '../../core/analytics';
 import { formatLocalDateTime } from '../../core/format';
+import { sharedGithubApp } from '../../core/project';
 import { todayKey } from '../../core/heatmap';
 import type { GithubCommit } from '../../core/model';
 import { db } from '../../db/database';
@@ -29,6 +30,8 @@ const fetchImpl: FetchLike = (i, init) => fetch(i, init);
 const clientFor = (token: string) => new GitHubClient(async () => token, fetchImpl);
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** The project's shared GitHub App, when this build has one (see src/core/project.ts). */
+const SHARED_APP = sharedGithubApp();
 
 export function GitHubPage() {
   const gh = useGithub();
@@ -134,20 +137,31 @@ function PermissionStep({ onGranted }: { onGranted: () => void }) {
   );
 }
 
+type AuthChoice = 'shared' | 'pat' | 'device';
+
 function AuthStep({ existing, onAuthed }: { existing: GithubConfig | null; onAuthed: (a: Authed) => void }) {
-  const [method, setMethod] = useState<GithubConfig['authMethod']>(existing?.authMethod ?? 'pat');
+  const usedShared = !!SHARED_APP && existing?.authMethod === 'device' && existing.clientId === SHARED_APP.clientId;
+  const [method, setMethod] = useState<AuthChoice>(usedShared || (!existing && SHARED_APP) ? 'shared' : (existing?.authMethod ?? 'pat'));
+  const choice = (m: AuthChoice, label: string) => (
+    <Button variant={method === m ? 'primary' : 'secondary'} role="radio" aria-checked={method === m} onClick={() => setMethod(m)}>
+      {label}
+    </Button>
+  );
   return (
     <Card className="p-5">
       <SectionTitle description="konteyCodey has no server and no client secret. Your token is stored only in this browser's extension storage.">Sign in</SectionTitle>
-      <div role="radiogroup" aria-label="Sign-in method" className="mb-4 flex gap-2">
-        <Button variant={method === 'pat' ? 'primary' : 'secondary'} role="radio" aria-checked={method === 'pat'} onClick={() => setMethod('pat')}>
-          Fine-grained token (recommended)
-        </Button>
-        <Button variant={method === 'device' ? 'primary' : 'secondary'} role="radio" aria-checked={method === 'device'} onClick={() => setMethod('device')}>
-          My GitHub App (device flow)
-        </Button>
+      <div role="radiogroup" aria-label="Sign-in method" className="mb-4 flex flex-wrap gap-2">
+        {SHARED_APP && choice('shared', 'Sign in with GitHub (recommended)')}
+        {choice('pat', SHARED_APP ? 'Fine-grained token' : 'Fine-grained token (recommended)')}
+        {choice('device', 'My own GitHub App')}
       </div>
-      {method === 'pat' ? <PatForm onAuthed={onAuthed} /> : <DeviceForm initialClientId={existing?.clientId ?? ''} onAuthed={onAuthed} />}
+      {method === 'shared' && SHARED_APP ? (
+        <DeviceForm key="shared" initialClientId={SHARED_APP.clientId} shared={SHARED_APP} onAuthed={onAuthed} />
+      ) : method === 'device' ? (
+        <DeviceForm key="own" initialClientId={existing?.clientId && existing.clientId !== SHARED_APP?.clientId ? existing.clientId : ''} onAuthed={onAuthed} />
+      ) : (
+        <PatForm onAuthed={onAuthed} />
+      )}
     </Card>
   );
 }
@@ -207,7 +221,16 @@ function PatForm({ onAuthed }: { onAuthed: (a: Authed) => void }) {
   );
 }
 
-function DeviceForm({ initialClientId, onAuthed }: { initialClientId: string; onAuthed: (a: Authed) => void }) {
+function DeviceForm({
+  initialClientId,
+  shared,
+  onAuthed,
+}: {
+  initialClientId: string;
+  /** Signing in through the project's shared app: the client ID is fixed and the install link is shown. */
+  shared?: { clientId: string; installUrl: string };
+  onAuthed: (a: Authed) => void;
+}) {
   const [clientId, setClientId] = useState(initialClientId);
   const [code, setCode] = useState<DeviceCode | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -249,15 +272,32 @@ function DeviceForm({ initialClientId, onAuthed }: { initialClientId: string; on
 
   return (
     <div className="flex flex-col gap-3 text-sm">
-      <p className="text-muted">
-        For people who prefer an expiring, refreshable token: register your own GitHub App (Settings → Developer settings → GitHub Apps) with{' '}
-        <strong className="text-text">Enable Device Flow</strong> on, Repository permission <strong className="text-text">Contents: Read and write</strong>,
-        install it on your practice repository, and paste its public <strong className="text-text">Client ID</strong>. No client secret is needed
-        or stored.
-      </p>
-      <Field label="Client ID" htmlFor="gh-client">
-        <Input id="gh-client" className="font-mono" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Iv23li…" />
-      </Field>
+      {shared ? (
+        <ol className="list-decimal space-y-1 pl-5 text-muted">
+          <li>
+            Create the repository for your practice record on GitHub first (for example <span className="font-mono">coding-journey</span>,
+            private is fine), or use an existing one.
+          </li>
+          <li>
+            <ExternalLink href={shared.installUrl}>Install konteyCodey's GitHub App</ExternalLink> and choose{' '}
+            <strong className="text-text">Only select repositories</strong> → that repository. The app can read and write files there and
+            nowhere else.
+          </li>
+          <li>Come back here, click Get sign-in code, and enter the code on GitHub.</li>
+        </ol>
+      ) : (
+        <p className="text-muted">
+          For people who prefer their own app: register a GitHub App (Settings → Developer settings → GitHub Apps) with{' '}
+          <strong className="text-text">Enable Device Flow</strong> on, Repository permission <strong className="text-text">Contents: Read and write</strong>,
+          install it on your practice repository, and paste its public <strong className="text-text">Client ID</strong>. No client secret is needed
+          or stored. Setup steps: docs/maintainer.md.
+        </p>
+      )}
+      {!shared && (
+        <Field label="Client ID" htmlFor="gh-client">
+          <Input id="gh-client" className="font-mono" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Iv23li…" />
+        </Field>
+      )}
       {code ? (
         <div className="rounded-md border border-border p-4">
           <p className="text-muted">
@@ -303,9 +343,9 @@ function RepoStep({ authed, existing, onDone }: { authed: Authed; existing: Gith
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    void client.listRepos().then(setRepos, () => setRepos([]));
-  }, [client]);
+  const viaSharedApp = !!SHARED_APP && authed.method === 'device' && authed.clientId === SHARED_APP.clientId;
+  const loadRepos = () => void client.listRepos().then(setRepos, () => setRepos([]));
+  useEffect(loadRepos, [client]);
 
   async function check(name: string) {
     setError(null);
@@ -315,12 +355,23 @@ function RepoStep({ authed, existing, onDone }: { authed: Authed; existing: Gith
     setBusy(true);
     try {
       const info = await client.getRepo(owner, r);
-      if (!info.canPush) setError('This token cannot write to that repository. Give it Contents: Read and write on it.');
+      if (!info.canPush)
+        setError(
+          viaSharedApp
+            ? "konteyCodey's GitHub App cannot write to that repository. Install the app on it."
+            : 'This token cannot write to that repository. Give it Contents: Read and write on it.',
+        );
       setRepo(info);
       setBranch(existing && `${existing.owner}/${existing.repo}`.toLowerCase() === info.fullName.toLowerCase() ? existing.branch : info.defaultBranch);
       if (!existing) setSyncNotes(info.private);
     } catch (e) {
-      setError(e instanceof GitHubError && e.status === 404 ? 'Repository not found, or this token has no access to it.' : errorText(e));
+      setError(
+        e instanceof GitHubError && e.status === 404
+          ? viaSharedApp
+            ? "Repository not found, or konteyCodey's GitHub App is not installed on it."
+            : 'Repository not found, or this token has no access to it.'
+          : errorText(e),
+      );
     } finally {
       setBusy(false);
     }
@@ -379,14 +430,26 @@ function RepoStep({ authed, existing, onDone }: { authed: Authed; existing: Gith
   return (
     <Card className="flex flex-col gap-4 p-5 text-sm">
       <SectionTitle description={`Signed in as ${authed.login}. Pick the repository that will hold your practice record.`}>Choose repository</SectionTitle>
-      <div className="flex gap-2">
-        <Button size="sm" variant={mode === 'pick' ? 'primary' : 'secondary'} onClick={() => setMode('pick')}>
-          Existing repository
-        </Button>
-        <Button size="sm" variant={mode === 'create' ? 'primary' : 'secondary'} onClick={() => setMode('create')}>
-          Create a new one
-        </Button>
-      </div>
+      {viaSharedApp ? (
+        <p className="text-muted">
+          Only repositories where konteyCodey's GitHub App is installed are listed
+          {repos ? ` (${repos.length})` : ''}. Missing one?{' '}
+          <ExternalLink href={SHARED_APP!.installUrl}>Install the app on it</ExternalLink>, then{' '}
+          <button type="button" className="text-accent hover:underline" onClick={loadRepos}>
+            refresh the list
+          </button>
+          .
+        </p>
+      ) : (
+        <div className="flex gap-2">
+          <Button size="sm" variant={mode === 'pick' ? 'primary' : 'secondary'} onClick={() => setMode('pick')}>
+            Existing repository
+          </Button>
+          <Button size="sm" variant={mode === 'create' ? 'primary' : 'secondary'} onClick={() => setMode('create')}>
+            Create a new one
+          </Button>
+        </div>
+      )}
       {mode === 'pick' ? (
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Repository" htmlFor="gh-repo" className="w-80" hint="owner/name">
