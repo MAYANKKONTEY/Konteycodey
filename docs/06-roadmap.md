@@ -4,7 +4,7 @@ Phase 0 deliverables 7 (MVP implementation plan) and 10 (first milestone), the P
 
 ## Phases
 
-Status on 2026-12-09: 229 unit tests and 10 end-to-end tests (Chromium, built extension) pass.
+Status on 2026-12-09 (0.3.0): 256 unit tests and 13 end-to-end tests (Chromium, built extension) pass.
 
 | Phase | Deliverable | Status |
 |---|---|---|
@@ -17,6 +17,7 @@ Status on 2026-12-09: 229 unit tests and 10 end-to-end tests (Chromium, built ex
 | 6 | Learning intelligence: weak/strong topics, recurring mistakes, spaced revision, weekly report, recommendations | **Done**, rule-based, with configurable revision intervals. **Optional AI assistant done** (your own Anthropic key, off by default): explain / review / optimize a solution and a weekly review, all labelled AI-generated |
 | 7 | Portfolio README in the record repository | **Done** (marker-protected; `PORTFOLIO.md` when the README is yours) |
 | 8 | Production hardening, store listing | Permission tests, CSV-injection guard, sender checks, prompt-injection guard. Privacy policy ([PRIVACY.md](PRIVACY.md)) and listing text ([store-listing.md](store-listing.md)) drafted; `npm run zip` builds the upload, and the **Release** GitHub Actions workflow publishes that zip on the Releases page for each new version merged to `main`, so anyone can install it without building. **Not submitted**: needs your Chrome Web Store developer account and store screenshots taken on the live platforms. **Open source** (0.2.0): MIT license, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` in every build, contributing and security guides, issue forms. Optional **Sign in with GitHub** through a shared GitHub App, switched on by two repository variables once the App is registered ([maintainer.md](maintainer.md)) |
+| 9 | 0.3.0: setup, study tools, platform stats, size | **Done**. First-run setup and a *Getting started* checklist from real state. Daily goal (questions and/or active minutes), 7-day goal record and streak in the popup and Overview, optional once-a-day revision reminder (optional `notifications` permission). **Platform stats** page: LeetCode solved by difficulty, ranking and contest rating; Codeforces rating, rank and full rating history. Page script 129.8 → 57.3 kB, popup 468.9 → 424.5 kB, dashboard first load 648.4 → 447.5 kB (before the 0.3.0 features; current sizes from `npm run size`), with budgets enforced in CI |
 
 ## What is verified, and how
 
@@ -33,6 +34,11 @@ Status on 2026-12-09: 229 unit tests and 10 end-to-end tests (Chromium, built ex
 | Dashboard pages, drill-downs, charts, exports | E2E + screenshots | — |
 | Page sample cleaner: text and URL rules; DOM walk on a stand-in page with scripts, styles, images, typed values, hidden fields, e-mail, phone, tokens, a frame and a shadow root; refusal on assessment pages | unit tests; E2E downloads the file and checks what is kept and removed | real NextWave pages (the cleaner may miss personal details it cannot recognise, hence the check step) |
 | Shared GitHub App sign-in: build-time config, install link, sign-in screen | unit tests; the sign-in screen rendered from a build with test values | the real App: it does not exist until registered (maintainer.md) |
+| Daily goal, goal streak, reminder timing and text | unit tests (any time zone); E2E sets a goal and checks the popup and Overview | — |
+| Revision reminder: off until enabled and permitted, once a day, test button | unit tests with a stand-in notifications/permissions API | Chrome's real permission prompt and notification (cannot be accepted in headless Chromium) |
+| First-run setup and checklist | unit tests for the checklist rules; E2E opens setup on install, saves each step, hides the checklist | the toolbar pin state on a real profile |
+| Platform stats endpoints (LeetCode `matchedUser`/`userContestRanking`/`allQuestionsCount`; Codeforces `user.info`/`user.rating`), including unknown users | live requests on 2026-12-09, saved as fixtures (names and photos replaced); parsers, cache and page tested on them | that they stay available and unchanged |
+| Size of what each part loads | `npm run size`; CI fails over budget | load time on a slow machine |
 | AI assistant: request shape, headers, fallback opt-in, refusal and error handling | unit tests with the real SDK and a fake `fetch`; E2E with api.anthropic.com routed to a stub; a real CORS preflight to api.anthropic.com | a real answer from Claude (needs your API key) |
 
 ## Inputs needed from you

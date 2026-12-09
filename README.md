@@ -61,7 +61,7 @@ No release yet, or want the newest code? → [Build from source](#-build-from-so
 
 **Help make NextWave automatic:** on NextWave, the popup has **Help add NextWave support: save a page sample**. It saves a cleaned copy of the page to your computer: no scripts, images, typed text, e-mails, phone numbers or tokens, and your name hidden if you list it. Nothing is sent anywhere. Save one before submitting, one after a passed and one after a failed submission, check them, and share them privately ([how](./docs/page-samples.md)).
 
-Then [connect GitHub](#-connect-github) for a permanent record, and export a backup from **Settings** now and then.
+On install, a one-minute **setup** walks through tracking, your handles, a daily goal and GitHub; every step is optional. Then [connect GitHub](#-connect-github) for a permanent record, and export a backup from **Settings** now and then.
 
 <table>
 <tr>
@@ -82,6 +82,10 @@ Then [connect GitHub](#-connect-github) for a permanent record, and export a bac
 - **Imports**: full Codeforces history (every verdict) and LeetCode's last 20 accepted.
 - **Learning notes**: guided prompts (*what did I get wrong? why did my first approach fail?*), safe Markdown, append-only solution history.
 - **Spaced repetition**: revision queue at 1, 3, 7, 14, 30, 60, 120 days (configurable), plus weak/strong topics and recurring mistakes, with the evidence shown.
+- **Daily goal and streaks**: questions and/or active minutes a day, progress in the popup, the last 7 days on the Overview, and an optional once-a-day reminder when revisions are due (asks for the notifications permission only if you turn it on).
+- **Platform stats**: what LeetCode (solved by difficulty, ranking, contest rating) and Codeforces (rating, rank, full rating history) report about your public profile, labelled with source and fetch time and kept apart from your own records.
+- **First-run setup and checklist**: a short setup on install and a *Getting started* list worked out from real state (pinned, first question, handle, goal, GitHub, backup).
+- **Light**: the script on question pages is 57 kB; dashboard pages load when opened. `npm run size` reports it and CI enforces budgets.
 - **Dashboards**: overview, heatmaps, weekly report, drill-downs by platform, subject, topic, language and difficulty. Every chart has a table view.
 - **GitHub mirror**: one meaningful commit per change (`docs(leetcode): add Two Sum solution`), organised folders, analytics JSON, heatmap SVGs and a portfolio README. Offline-safe queue with backoff.
 - **Page samples**: save a cleaned copy of a supported page so support for a site is built from its real structure, never from guesses ([how](./docs/page-samples.md)). Refused on exam and assessment pages.
@@ -96,6 +100,8 @@ Then [connect GitHub](#-connect-github) for a permanent record, and export a bac
 | ![All questions](./docs/screenshots/04-all-questions.png) | ![Question detail](./docs/screenshots/03-question-detail.png) |
 | ![Platform breakdown](./docs/screenshots/11-platform-detail.png) | ![Toolbar popup](./docs/screenshots/06-popup.png) |
 | ![AI answer](./docs/screenshots/13-ai-answer.png) | ![Settings](./docs/screenshots/05-settings.png) |
+| ![Daily goal](./docs/screenshots/15-daily-goal.png) | ![Platform stats](./docs/screenshots/19-platform-stats.png) |
+| ![First-run setup](./docs/screenshots/17-welcome.png) | ![Popup with daily goal](./docs/screenshots/16-popup-goal.png) |
 </details>
 
 ## 🧠 How it works
@@ -148,6 +154,7 @@ npm run dev
 npm test             # unit tests (Vitest)
 npm run typecheck    # TypeScript
 npm run test:e2e     # builds and drives the extension in Chromium (first run: npx playwright install chromium)
+npm run size         # builds and reports the JavaScript each part loads, against its budget
 ```
 
 Live test against github.com (dry run unless `KC_LIVE_WRITE=1`; writes only to a temporary branch that is deleted afterwards):
@@ -173,7 +180,7 @@ src/
 ├── ai/            # optional Anthropic client
 ├── dashboard/     # React dashboard pages
 └── popup/         # toolbar popup
-build-tools/       # build-time helpers (license notices in every zip)
+build-tools/       # build-time helpers (license notices in every zip, size budgets)
 docs/              # architecture, data model, security, roadmap, privacy, page samples, maintainer guide
 tests/             # unit, e2e (Playwright), live GitHub
 ```
@@ -185,6 +192,7 @@ tests/             # unit, e2e (Playwright), live GitHub
 - [x] Tracking, capture, library, dashboards, analytics, GitHub sync engine, AI assistant, export
 - [x] Privacy policy, store listing and release zip prepared
 - [x] Page-sample tool, MIT license, contributing and security guides, optional one-click GitHub sign-in
+- [x] v0.3.0: first-run setup, daily goal and reminders, platform stats (LeetCode and Codeforces endpoints verified live), smaller page script
 - [ ] Automatic NextWave question detection (needs real page samples, [you can help](./docs/page-samples.md); manual timer and capture work)
 - [ ] Sync verified against github.com itself (tested against a fake GitHub API so far)
 - [ ] Chrome Web Store submission
@@ -196,13 +204,16 @@ tests/             # unit, e2e (Playwright), live GitHub
 - LeetCode exposes only the last 20 accepted submissions publicly: no code, failures or attempt counts.
 - The AI assistant is tested with a stubbed API; answers can be wrong and are always labelled.
 - Time is an estimate of active time, labelled as such.
+- Platform stats exist only for LeetCode and Codeforces: NextWave, HackerRank and CodeChef expose no public profile data konteyCodey can read.
+- Goal history checks past days against your current goal.
+- Revision reminders are tested with a stand-in notifications API; Chrome's real permission prompt cannot be accepted in automated tests.
 
 Full detail: [docs/06-roadmap.md](./docs/06-roadmap.md).
 </details>
 
 ## 🔒 Privacy
 
-No analytics, no servers. The extension sees only the five platform domains; GitHub access is an optional permission added only when you connect. Requests never carry your browser cookies. The AI assistant contacts `api.anthropic.com` only when you press Send. Uninstalling deletes local data, so export a backup first. Full policy: [docs/PRIVACY.md](./docs/PRIVACY.md) · Security: [docs/05-security.md](./docs/05-security.md).
+No analytics, no servers. The extension sees only the five platform domains; GitHub access and notifications are optional permissions added only when you connect GitHub or turn on reminders. Requests never carry your browser cookies. The AI assistant contacts `api.anthropic.com` only when you press Send. Uninstalling deletes local data, so export a backup first. Full policy: [docs/PRIVACY.md](./docs/PRIVACY.md) · Security: [docs/05-security.md](./docs/05-security.md).
 
 ## 🤝 Contributing
 

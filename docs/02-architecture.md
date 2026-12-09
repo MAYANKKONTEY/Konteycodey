@@ -52,6 +52,10 @@ flowchart LR
 | 14 | Settings and privacy | `src/dashboard/pages/SettingsPage.tsx` | Done: tracking, capture mode, result detection, defaults, revision intervals, sync, AI assistant, export, import, delete |
 | 15 | Page samples | `src/core/page-sample.ts` (text and URL rules), `src/content/page-sample.ts` (DOM walk), popup | Done: the user saves a cleaned copy of a supported page to share privately, so platform support is built from real structure (docs/page-samples.md). Refused on exam/assessment pages |
 | 16 | Licensing in the build | `LICENSE`, `build-tools/notices.ts`, `wxt.config.ts` hook | Every build carries `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` (licenses of the bundled production dependencies, read from `package-lock.json`) |
+| 17 | Study tools | `src/core/study.ts`, `src/db/activity.ts`, `src/background/reminders.ts`, `src/ui/study.tsx` | Done (0.3.0): daily goal (questions and/or active minutes), goal history for 7 days, goal streak, optional once-a-day revision reminder. Reminders need the optional `notifications` permission, asked for only when turned on |
+| 18 | First-run setup | `src/dashboard/pages/WelcomePage.tsx`, `src/core/checklist.ts`, `src/dashboard/GettingStarted.tsx` | Done (0.3.0): five optional steps opened on install; a getting-started checklist on the overview built from real state (pinned, first question, handles, goal, GitHub, backup) |
+| 19 | Platform stats | `src/core/platform-stats.ts`, `src/platforms/api/leetcode.ts`, `src/platforms/api/codeforces.ts`, `src/db/platform-stats.ts`, `src/dashboard/pages/StatsPage.tsx` | Done (0.3.0) for LeetCode (public GraphQL) and Codeforces (`user.info`, `user.rating`), checked against both sites on 2026-12-09. Fetched only when you open the page or press Refresh; cached for 6 h; shown as platform data, separate from your own library |
+| 20 | Size budgets | `build-tools/size-report.mjs`, `src/core/platform-ids.ts`, `src/core/vocab.ts`, `src/core/ai-options.ts` | Done (0.3.0): per-entry budgets checked in CI; zod-free constant modules and `zod/mini` keep schema code out of the page script; dashboard pages load on demand |
 
 Rule: platform-specific code lives only under `src/platforms/` and `src/import/`. `core`, `db` and `dashboard` know nothing about any website.
 
@@ -69,7 +73,7 @@ Konteycodey/
 │   │   ├── editor-bridge.content.ts # reads editor text on request (main world, read-only)
 │   │   ├── popup/                   # index.html + main.tsx
 │   │   └── dashboard/               # index.html + main.tsx (→ dashboard.html)
-│   ├── background/          # content-script handlers, GitHub sync runner
+│   ├── background/          # content-script handlers, GitHub sync runner, reminders
 │   ├── content/             # page tracker, editor reader, on-page pill
 │   ├── core/                # pure domain logic, no browser APIs
 │   │   ├── model.ts         # zod schemas = record types
@@ -84,6 +88,10 @@ Konteycodey/
 │   │   ├── messages.ts settings.ts format.ts
 │   │   ├── markdown.ts notes.ts # safe Markdown subset → data tree; note sections
 │   │   ├── ai.ts            # optional AI: models, prompts (what is sent), result schema
+│   │   ├── study.ts study-limits.ts # daily goal, goal history, streaks, reminder text
+│   │   ├── checklist.ts     # getting-started items from real state
+│   │   ├── platform-stats.ts # LeetCode / Codeforces profile types, cache age
+│   │   ├── platform-ids.ts vocab.ts ai-options.ts # zod-free constants (keep page code small)
 │   ├── platforms/           # everything site-specific
 │   │   ├── types.ts registry.ts hosts.ts url-utils.ts page-key.ts tab-title.ts
 │   │   ├── metadata.ts      # public metadata lookups (LeetCode GraphQL, Codeforces API)
@@ -97,6 +105,7 @@ Konteycodey/
 │   ├── dashboard/           # dashboard app: App, Sidebar, pages/
 │   ├── popup/               # popup app
 │   └── ui/                  # design tokens, components, charts, router, theme, hooks
+├── build-tools/            # third-party notices, size report and budgets
 └── tests/
     ├── unit/                # Vitest + fake-indexeddb
     ├── fixtures/            # recorded public-API responses used by tests
@@ -120,4 +129,7 @@ Konteycodey/
 | D11 | In-memory search | IndexedDB full-text index | Personal libraries are small; a scan is simpler and fast enough. Revisit above ~20k questions. |
 | D13 | **Page samples saved by the user**, cleaned in the browser and downloaded; never uploaded | Asking users for raw "Save page as" files; a remote collection endpoint | Raw saved pages carry scripts, tokens, avatars and names. A remote endpoint would be tracking. The cleaner works on an inert copy (nothing loads or runs), removes what is not structure, and the user checks the file and shares it privately. |
 | D14 | **Shared GitHub App optional, set at build time** from public repository variables | A client ID in the source; no shared App | Forks and local builds work unchanged, nothing secret exists, and the maintainer can turn one-click sign-in on without a code change. |
+| D15 | **Platform stats fetched on demand** from each site's public API, cached 6 h, kept out of backups | Background polling; scraping profile pages | Nothing runs unless you open the page. Public APIs are stable and documented (Codeforces) or used by the site itself (LeetCode GraphQL); page scraping would break and could touch more than needed. Codeforces' one-request-per-2-s rule is respected. |
+| D16 | **Reminders behind an optional permission** | `notifications` in the install permissions | Most people never turn reminders on, so they never see the permission. Turning reminders off removes it again. |
+| D17 | **Size budgets in CI** | Measuring by hand | A budget that fails the build keeps the page script small as features are added. Constants moved to zod-free modules so importing one value does not pull in the schema library. |
 | D12 | Optional AI calls go **straight from the dashboard to api.anthropic.com with your own key** | A konteyCodey proxy server holding a shared key | No server to run or trust, no shared secret in the source, and you control cost and data. Anthropic's API allows browser origins (checked with a CORS preflight on 2026-12-08), so no extra browser permission is needed. The SDK is loaded only when the assistant is used. |

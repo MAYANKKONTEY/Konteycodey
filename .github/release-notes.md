@@ -1,3 +1,10 @@
+## New in 0.3.0
+
+- **Setup and checklist**: a short first-run setup, and a *Getting started* list on the Overview.
+- **Daily goal**: questions or active minutes a day, progress in the toolbar popup, your last seven days on the Overview, and an optional daily reminder when revisions are due.
+- **Platform stats**: your public LeetCode and Codeforces profile numbers, with the Codeforces rating history as a chart.
+- **Lighter**: the script on question pages is less than half its previous size.
+
 ## Install (2 minutes, no coding)
 
 1. Download **`konteycodey-<version>-chrome.zip`** below (under *Assets*).
@@ -6,7 +13,7 @@
 4. Click **Load unpacked** and choose the unzipped folder (the one that contains `manifest.json`).
 5. Click the puzzle-piece icon in the toolbar and pin **konteyCodey**.
 
-The dashboard opens on its own. Your library stays in your browser; nothing is sent anywhere until you connect GitHub.
+A one-minute setup opens on its own (every step is optional). Your library stays in your browser; nothing is sent anywhere until you connect GitHub.
 
 **Updating:** export a backup (Dashboard → Settings → Export backup), unzip the new version **into the same folder** (replace the files), then press the reload icon on konteyCodey in `chrome://extensions`. Your library is kept.
 

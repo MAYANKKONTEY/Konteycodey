@@ -11,7 +11,7 @@ body:
     attributes:
       label: konteyCodey version
       description: Shown on chrome://extensions under konteyCodey.
-      placeholder: "0.2.0"
+      placeholder: "0.3.0"
     validations:
       required: true
   - type: dropdown
