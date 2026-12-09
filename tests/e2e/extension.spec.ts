@@ -520,3 +520,55 @@ test('study tools: a daily goal shows real progress in the popup and on the Over
   await expect(strip.getByText('Practice streak:')).toContainText('1 day');
   await shot(popup, '16-popup-goal');
 });
+
+test('first-run setup: opens on install, saves each choice, then a checklist tracks what is left', async ({ context, dashboard }) => {
+  // Installing the extension opens the setup page.
+  await expect.poll(() => context.pages().some((p) => p.url().endsWith('/dashboard.html#/welcome'))).toBe(true);
+
+  const page = await dashboard('#/welcome');
+  await expect(page.getByRole('heading', { name: 'Welcome to konteyCodey' })).toBeVisible();
+  await expect(page.getByText('never submits code', { exact: false })).toBeVisible();
+  await expect(page.getByText('No analytics and no tracking', { exact: false })).toBeVisible();
+  await shot(page, '17-welcome');
+  await page.getByRole('button', { name: 'Start setup' }).click();
+
+  await expect(page.getByRole('heading', { name: 'On question pages' })).toBeVisible();
+  await expect(page.getByLabel(/Time my practice automatically/)).toBeChecked();
+  await expect(page.getByLabel(/Ask me/)).toBeChecked();
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Your platform handles' })).toBeVisible();
+  await page.getByLabel('LeetCode username').fill('ravi kumar');
+  await expect(page.getByText('Handles have no spaces.')).toBeVisible();
+  await page.getByLabel('LeetCode username').fill('ravi_codes');
+  await page.getByLabel('LeetCode username').press('Tab');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Daily goal' })).toBeVisible();
+  await page.getByLabel('Questions a day').fill('3');
+  await page.getByLabel('Questions a day').press('Tab');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Last steps' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pin konteyCodey to the toolbar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Go to my dashboard' }).click();
+  await expect(page).toHaveURL(/#\/overview$/);
+
+  const checklist = page.getByRole('region', { name: 'Getting started' });
+  await expect(checklist).toBeVisible();
+  await expect(checklist.getByText('Add your LeetCode or Codeforces handle (done)')).toBeAttached();
+  await expect(checklist.getByText('Set a daily goal (done)')).toBeAttached();
+  await expect(checklist.getByText('Save your first question (to do)')).toBeAttached();
+  await expect(checklist.getByText('Run the one-minute setup')).toHaveCount(0);
+  await shot(page, '18-getting-started');
+
+  await checklist.getByRole('button', { name: 'Hide' }).click();
+  await expect(checklist).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Getting started' })).toHaveCount(0);
+
+  // The handle chosen during setup is the one the Import page uses.
+  const imports = await dashboard('#/import');
+  await expect(imports.getByLabel('Username')).toHaveValue('ravi_codes');
+});

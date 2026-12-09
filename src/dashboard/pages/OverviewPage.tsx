@@ -29,6 +29,7 @@ import { href, navigate } from '../../ui/router';
 import { useGithub } from '../../ui/useGithub';
 import { useLibrary } from '../../ui/useLibrary';
 import { GoalCard } from '../../ui/study';
+import { GettingStarted } from '../GettingStarted';
 import { useSettings } from '../../ui/useSettings';
 import { groupHref, SECTION_OF } from './GroupPage';
 
@@ -120,6 +121,7 @@ export function OverviewPage() {
     return (
       <div className="flex flex-col gap-6">
         <Header />
+        <GettingStarted questions={0} />
         <Card>
           <EmptyState
             title="Nothing tracked yet"
@@ -164,6 +166,7 @@ export function OverviewPage() {
   return (
     <div className="flex flex-col gap-6">
       <Header />
+      <GettingStarted questions={lib.questions.length} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label="Solved" value={t.solved} sub={`of ${t.questions} question${t.questions === 1 ? '' : 's'} · ${t.attempted} not solved yet`} />

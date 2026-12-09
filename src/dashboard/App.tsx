@@ -19,6 +19,7 @@ const ImportPage = named(() => import('./pages/ImportPage'), 'ImportPage');
 const QuestionDetailPage = named(() => import('./pages/QuestionDetailPage'), 'QuestionDetailPage');
 const QuestionsPage = named(() => import('./pages/QuestionsPage'), 'QuestionsPage');
 const SettingsPage = named(() => import('./pages/SettingsPage'), 'SettingsPage');
+const WelcomePage = named(() => import('./pages/WelcomePage'), 'WelcomePage');
 
 const BREAKDOWNS: Record<string, Dimension> = {
   platforms: 'platform',
@@ -31,6 +32,17 @@ const BREAKDOWNS: Record<string, Dimension> = {
 export function App() {
   const route = useRoute();
   const [section = 'overview', id, sub] = route.path;
+
+  if (section === 'welcome') {
+    // First-run setup: no sidebar, one thing at a time.
+    return (
+      <main className="min-h-screen px-6 py-12">
+        <Suspense fallback={<p className="text-sm text-muted" role="status">Loading…</p>}>
+          <WelcomePage />
+        </Suspense>
+      </main>
+    );
+  }
 
   let page;
   let active = section;

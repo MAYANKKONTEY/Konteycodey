@@ -24,7 +24,7 @@ export default defineBackground(() => {
   };
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === 'install') void openDashboard('#/overview');
+    if (reason === 'install') void openDashboard('#/welcome');
     void browser.alarms.create(SYNC_ALARM, { periodInMinutes: 15 });
     void browser.alarms.create(MAINTENANCE_ALARM, { periodInMinutes: 60 });
     void loadSettings().then((s) => scheduleReminder(s));

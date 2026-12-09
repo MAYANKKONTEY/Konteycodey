@@ -43,6 +43,7 @@ export function SettingsPage() {
 
   async function onExport() {
     downloadJson(`konteycodey-backup-${timestampForFilename()}.json`, await exportBackup());
+    void save({ lastBackupAt: new Date().toISOString() });
   }
 
   async function onExportCsv() {

@@ -78,6 +78,10 @@ export const SettingsSchema = z.object({
   reminderHour: z._default(z.int().check(z.gte(0), z.lte(23)), 19),
   /** Set when the first-run setup is finished or skipped. */
   setupDone: z._default(z.boolean(), false),
+  /** The user hid the "Getting started" checklist on the Overview. */
+  checklistDismissed: z._default(z.boolean(), false),
+  /** When a backup file was last exported (for the checklist). */
+  lastBackupAt: z._default(z.nullable(z.string().check(z.maxLength(40))), null),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
