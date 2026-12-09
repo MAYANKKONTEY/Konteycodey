@@ -6,7 +6,8 @@
  * Dates are grouped by the browser's local calendar day. Time is the
  * tracker's estimate (or the user's own entry) and is labelled as such.
  */
-import { NOTE_FIELDS, type ActivitySession, type Attempt, type GithubCommit, type Question, type QuestionEvent, type Review } from './model';
+import type { ActivitySession, Attempt, GithubCommit, Question, QuestionEvent, Review } from './model';
+import { NOTE_FIELDS } from './vocab';
 import { PLATFORM_NAMES } from '../platforms/registry';
 import { DIFFICULTY_LABELS, languageName, subjectName } from './taxonomy';
 

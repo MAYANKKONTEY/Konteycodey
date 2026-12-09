@@ -15,7 +15,8 @@
     "test:watch": "vitest",
     "test:e2e": "wxt build && playwright test",
     "postinstall": "wxt prepare",
-    "test:live": "vitest run -c vitest.live.config.ts"
+    "test:live": "vitest run -c vitest.live.config.ts",
+    "size": "wxt build && node build-tools/size-report.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

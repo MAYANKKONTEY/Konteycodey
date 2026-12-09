@@ -1,19 +1,19 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { AiResult } from '../core/ai';
-import {
-  emptyNotes,
-  type ActivitySession,
-  type Attempt,
-  type CaptureDraft,
-  type ContributionSnapshot,
-  type GithubCommit,
-  type Question,
-  type QuestionEvent,
-  type RemoteDeletion,
-  type Review,
-  type Setting,
-  type Solution,
-  type SyncJob,
+import { emptyNotes } from '../core/vocab';
+import type {
+  ActivitySession,
+  Attempt,
+  CaptureDraft,
+  ContributionSnapshot,
+  GithubCommit,
+  Question,
+  QuestionEvent,
+  RemoteDeletion,
+  Review,
+  Setting,
+  Solution,
+  SyncJob,
 } from '../core/model';
 
 export const DB_NAME = 'konteycodey';

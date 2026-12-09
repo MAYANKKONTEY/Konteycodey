@@ -3,9 +3,12 @@
  * `chrome.storage.local`, where content scripts can read them (tracking
  * on/off, inactivity threshold). Tokens are never stored here.
  */
-import { z } from 'zod';
-import { AI_EFFORTS, AI_MODEL_IDS, DEFAULT_AI_MODEL } from './ai';
+import * as z from 'zod/mini';
+import { AI_EFFORTS, AI_MODEL_IDS, DEFAULT_AI_MODEL } from './ai-options';
 import { NORMALIZED_DIFFICULTIES } from './taxonomy';
+
+// zod/mini (same rules as the full library, a fraction of the size): this
+// module is loaded by the page script on every supported page.
 
 export const CAPTURE_MODES = ['manual', 'automatic'] as const;
 export type CaptureMode = (typeof CAPTURE_MODES)[number];
@@ -15,62 +18,66 @@ export const DEFAULT_REVISION_INTERVALS = [1, 3, 7, 14, 30, 60, 120];
 
 export const ANALYTICS_CADENCES = ['every_sync', '6h', 'daily', 'manual'] as const;
 
+const nullableText = () => z._default(z.nullable(z.string()), null);
+
 export const SettingsSchema = z.object({
   /** Measure active time on detected question pages. */
-  trackingEnabled: z.boolean().default(true),
+  trackingEnabled: z._default(z.boolean(), true),
   /** Minutes without keyboard/mouse input before time stops counting (PRD §6.2). */
-  inactivityMinutes: z.number().min(0.5).max(30).default(2),
+  inactivityMinutes: z._default(z.number().check(z.gte(0.5), z.lte(30)), 2),
   /** Show the small konteyCodey card on question pages ("Question detected"). */
-  showPagePill: z.boolean().default(true),
+  showPagePill: z._default(z.boolean(), true),
   /**
    * `manual`: the card offers Save/Review. `automatic`: after a submission
    * result konteyCodey verified on the platform says Accepted, the question
    * is saved without asking. Nothing is ever submitted or typed for you.
    */
-  captureMode: z.enum(CAPTURE_MODES).default('manual'),
+  captureMode: z._default(z.enum(CAPTURE_MODES), 'manual'),
   /** Check the platform's public data for your submission results while you are on a question page. */
-  detectSubmissions: z.boolean().default(true),
+  detectSubmissions: z._default(z.boolean(), true),
   /** Pre-selected difficulty when the platform gives none. */
-  defaultDifficulty: z.enum(NORMALIZED_DIFFICULTIES).nullable().default(null),
+  defaultDifficulty: z._default(z.nullable(z.enum(NORMALIZED_DIFFICULTIES)), null),
   /** Spaced-repetition intervals in days, shortest first. */
-  revisionIntervals: z
-    .array(z.number().int().min(1).max(3650))
-    .min(1)
-    .max(12)
-    .refine((xs) => xs.every((x, i) => i === 0 || x > xs[i - 1]!), 'Intervals must increase')
-    .default(DEFAULT_REVISION_INTERVALS),
+  revisionIntervals: z._default(
+    z.array(z.int().check(z.gte(1), z.lte(3650))).check(
+      z.minLength(1),
+      z.maxLength(12),
+      z.refine((xs: number[]) => xs.every((x, i) => i === 0 || x > xs[i - 1]!), 'Intervals must increase'),
+    ),
+    () => [...DEFAULT_REVISION_INTERVALS],
+  ),
   /** Pre-selected language in the capture form. */
-  defaultLanguage: z.string().nullable().default(null),
+  defaultLanguage: nullableText(),
   /** Pre-selected subject in the capture form. */
-  defaultSubject: z.string().nullable().default(null),
+  defaultSubject: nullableText(),
   /** Sync to GitHub automatically after each change (otherwise only on "Sync now"). */
-  autoSync: z.boolean().default(true),
+  autoSync: z._default(z.boolean(), true),
   /** How often the Analytics/ files and README are refreshed on GitHub. */
-  analyticsCadence: z.enum(ANALYTICS_CADENCES).default('6h'),
+  analyticsCadence: z._default(z.enum(ANALYTICS_CADENCES), '6h'),
   /** Usernames for platform imports (public data only). */
-  leetcodeUsername: z.string().nullable().default(null),
-  codeforcesHandle: z.string().nullable().default(null),
+  leetcodeUsername: nullableText(),
+  codeforcesHandle: nullableText(),
   /**
    * Optional AI assistant (off by default). Uses the user's own Anthropic
    * API key, stored separately as a secret; nothing is sent unless the user
    * presses a button and confirms the preview.
    */
-  aiEnabled: z.boolean().default(false),
-  aiModel: z.enum(AI_MODEL_IDS).default(DEFAULT_AI_MODEL),
-  aiEffort: z.enum(AI_EFFORTS).default('medium'),
+  aiEnabled: z._default(z.boolean(), false),
+  aiModel: z._default(z.enum(AI_MODEL_IDS), DEFAULT_AI_MODEL),
+  aiEffort: z._default(z.enum(AI_EFFORTS), 'medium'),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
 export const SETTINGS_KEY = 'konteycodey.settings';
 
-export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({});
+export const DEFAULT_SETTINGS: Settings = z.parse(SettingsSchema, {});
 
 /** Parses stored settings, falling back to defaults field by field. */
 export function parseSettings(raw: unknown): Settings {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const out: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(SettingsSchema.shape)) {
-    const r = (field as z.ZodType).safeParse(obj[key]);
+    const r = z.safeParse(field as z.ZodMiniType, obj[key]);
     out[key] = r.success ? r.data : DEFAULT_SETTINGS[key as keyof Settings];
   }
   return out as Settings;

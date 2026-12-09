@@ -13,6 +13,8 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   vite: () => ({
     plugins: [tailwindcss()],
+    // KC_SOURCEMAP=1 adds source maps, to see what a built file contains (never in releases).
+    build: { sourcemap: process.env.KC_SOURCEMAP === '1' },
   }),
   hooks: {
     // Every copy of the extension carries its license and the bundled libraries' licenses.

@@ -1,6 +1,6 @@
 import { useId, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from 'react';
 import type { Provenance } from '../core/model';
-import { PROVENANCE_LABELS } from '../core/model';
+import { PROVENANCE_LABELS } from '../core/vocab';
 import type { NormalizedDifficulty, SubmissionStatus } from '../core/taxonomy';
 import { DIFFICULTY_LABELS, STATUS_LABELS } from '../core/taxonomy';
 import logoUrl from '../assets/logo.png';
