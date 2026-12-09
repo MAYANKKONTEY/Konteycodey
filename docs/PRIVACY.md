@@ -1,6 +1,6 @@
 # konteyCodey privacy policy
 
-Effective 8 December 2026. Applies to the konteyCodey browser extension.
+Effective 9 December 2026. Applies to the konteyCodey browser extension.
 
 konteyCodey is a personal practice tracker. It has **no servers, no accounts, no analytics and no telemetry**. The developer receives none of your data.
 
@@ -14,6 +14,7 @@ konteyCodey is a personal practice tracker. It has **no servers, no accounts, no
 | GitHub access token | If you connect GitHub | Local extension storage only |
 | Anthropic API key | If you turn on the optional AI assistant and add a key | Local extension storage only |
 | Answers from the AI assistant | When you press Send | Local extension storage |
+| Page samples (a cleaned copy of the page you are on) | Only when you click **Save cleaned sample** in the popup | A file in your Downloads folder. The extension keeps no copy and sends it nowhere; you decide whether to share it |
 
 The extension can see only these sites: `learning.ccbp.in`, `leetcode.com`, `www.hackerrank.com`, `www.codechef.com`, `codeforces.com`. It cannot see any other site you visit. It never reads passwords, cookies, form fields or the site's own storage, and never types, clicks or submits anything for you. Pages that look like exams or assessments are not tracked.
 
@@ -42,4 +43,4 @@ Changes to this policy are published in this file in the project repository, wit
 
 ## Contact
 
-Open an issue at <https://github.com/MAYANKKONTEY/Konteycodey/issues>.
+Open an issue at <https://github.com/MAYANKKONTEY/Konteycodey/issues>. For security problems, report privately as described in [SECURITY.md](../SECURITY.md).

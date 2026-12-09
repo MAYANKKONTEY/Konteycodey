@@ -2,7 +2,9 @@
   "name": "konteycodey",
   "description": "Personal coding intelligence: capture, organize and analyze your coding practice.",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "license": "MIT",
+  "repository": "github:MAYANKKONTEY/Konteycodey",
   "type": "module",
   "scripts": {
     "dev": "wxt",

@@ -6,12 +6,13 @@ Phase 0 deliverable 6.
 
 ### What is implemented
 
-Two ways to sign in, both without a backend and without any client secret:
+Three ways to sign in, all without a backend and without any client secret:
 
-1. **Fine-grained personal access token** (shown first in the UI): one repository, Contents read/write. Nothing to register; the token expires when you choose.
-2. **Device flow with your own GitHub App**: you register an App (Device Flow on, Contents read/write), install it on your record repository and paste its public client ID. Tokens expire after 8 hours and are renewed with the refresh token (no secret needed for device-flow tokens).
+1. **Sign in with GitHub** (shown first, only in builds that include the project's shared GitHub App): the user installs that App on their record repository and signs in with the device flow. The App's client ID and slug are public values, set at build time from repository variables (`KONTEYCODEY_APP_CLIENT_ID`, `KONTEYCODEY_APP_SLUG`; docs/maintainer.md). No secret or private key is created for it. Builds without the variables, such as forks and local builds, do not show this option.
+2. **Fine-grained personal access token**: one repository, Contents read/write. Nothing to register; the token expires when you choose.
+3. **Device flow with your own GitHub App**: you register an App (Device Flow on, Contents read/write), install it on your record repository and paste its public client ID.
 
-konteyCodey ships no GitHub App of its own: a shared App would need an owner, and its client ID would be one more thing to trust. The comparison below is the original analysis.
+Device-flow tokens expire after 8 hours and are renewed with the refresh token (no secret needed for device-flow tokens). A shared App means trusting its owner not to change its permissions: GitHub asks every installer to approve any new permission before it applies. The comparison below is the original analysis.
 
 ### Options considered
 
@@ -52,6 +53,17 @@ The `client_id` is public and may live in the source. There is no client secret 
 Tokens are not encrypted at rest. A key stored next to them would add nothing; anyone who can read your Chrome profile can read them. The protections that matter are scope (one repo, contents only) and expiry (8 h).
 
 **Disconnect** deletes the token and connection settings locally, removes the optional GitHub host permissions, and links to the page where you revoke the token on GitHub (fine-grained tokens, or Authorized GitHub Apps). Revoking through the API needs the client secret, so the extension cannot do it without a server; the UI says so. Requests to GitHub are sent with `credentials: 'omit'`, so your github.com browser session is never used.
+
+## Page samples
+
+The popup can save a cleaned copy of the current page ([page-samples.md](page-samples.md)) so platform support can be built from real page structure.
+
+- Only on the user's click, only on the five supported sites, never on pages that look like exams or assessments (same rule as the tracker).
+- The page is copied into a document with no browsing context, so nothing in the copy loads or runs. The live page is only read.
+- Removed: scripts, styles, stylesheets, frames, objects, media, templates, comments, meta tags (except charset and viewport), inline event handlers, image sources, hidden inputs, input values and text-area contents.
+- Hidden: e-mail addresses, Indian phone numbers, JWTs, long opaque tokens and base64 blobs (UUIDs are kept, as question ids), secret-looking URL parameter values (`token`, `key`, `session`, `code`, `email`…), and every word the user lists (their name, roll number), case-insensitively. Patterns run before the word list, so an e-mail containing a hidden name goes whole.
+- The file goes to the user's Downloads folder through a local `blob:` link. konteyCodey keeps no copy and sends it nowhere. The guide tells people to check it and share it only privately.
+- Limits: the cleaner cannot know every personal detail a page shows (for example a classmate's name in a leaderboard), hence the check step. Open shadow roots and frames are not copied; the header says how many were left out.
 
 ## Optional AI assistant (your own Anthropic API key)
 

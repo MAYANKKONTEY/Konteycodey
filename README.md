@@ -1,8 +1,14 @@
 # konteyCodey
 
+[![Latest release](https://img.shields.io/github/v/release/MAYANKKONTEY/Konteycodey)](https://github.com/MAYANKKONTEY/Konteycodey/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/MAYANKKONTEY/Konteycodey/total)](https://github.com/MAYANKKONTEY/Konteycodey/releases)
+[![License: MIT](https://img.shields.io/github/license/MAYANKKONTEY/Konteycodey)](LICENSE)
+
 **Solve. Track. Learn. Prove.** A Chrome extension that records your coding practice across NextWave, LeetCode, HackerRank, CodeChef and Codeforces, keeps it in a local library you own, and mirrors it to your own GitHub repository as a permanent, commit-by-commit record.
 
-> Status: Phases 0–7 built, Phase 8 prepared (privacy policy, store listing, zip); see [docs/06-roadmap.md](docs/06-roadmap.md) for exactly what is verified and what is not. Not yet done: automatic NextWave question detection (needs real page snapshots), a sync against github.com itself (tested against a fake GitHub API; `npm run test:live` needs your token), and the Chrome Web Store submission (needs your developer account).
+> Status: Phases 0–7 built, Phase 8 prepared (privacy policy, store listing, zip); see [docs/06-roadmap.md](docs/06-roadmap.md) for exactly what is verified and what is not. Not yet done: automatic NextWave question detection (needs real page samples: [you can help](docs/page-samples.md)), a sync against github.com itself (tested against a fake GitHub API; `npm run test:live` needs a token), and the Chrome Web Store submission.
+>
+> Free and open source under the [MIT license](LICENSE). Contributions welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ![Overview](docs/screenshots/07-overview.png)
 
@@ -29,6 +35,8 @@ No release yet, or want the newest code? See [Build from source](#build-from-sou
 3. Solve the question on NextWave as usual.
 4. Click konteyCodey → **Save this question**. The form opens with the page's link and title. Paste your code if it was not read from the editor, choose the result, write what you learned, and **Save question**.
 
+**Help make NextWave automatic**: the popup on NextWave has **Help add NextWave support: save a page sample**. It saves a cleaned copy of the page (no scripts, images, typed text, e-mails, phone numbers or tokens; your name hidden if you list it) to your computer. Nothing is sent anywhere. Save one before submitting, one after a passed and one after a failed submission, check them, and share them privately as described in [docs/page-samples.md](docs/page-samples.md).
+
 **On LeetCode, HackerRank, CodeChef and Codeforces** question pages are recognised: the timer starts by itself and a small *Question detected* card offers **Save**. On Codeforces and LeetCode, add your handle on the dashboard's **Import** page to have results detected.
 
 **Anywhere else**: Dashboard → **New question** to add one by hand.
@@ -41,6 +49,7 @@ Then, when you are ready: [connect GitHub](#connect-github) to keep a permanent 
 - Active-time tracker on recognised question pages: counts only while the tab is visible, focused and you interacted in the last 2 minutes (configurable). Stops on exam/assessment pages. Start it by hand on any page of the five platforms (popup → Start timer).
 - In-page **Question detected** card with a live clock: platform, subject, difficulty, language, result and capture status, with **Review**, **Save** and **Dismiss**. The toolbar popup shows the question, result, today's coding time and revisions due.
 - **Save** reads the code from the page's editor (Monaco, CodeMirror 5 or Ace public API, read-only) and opens a pre-filled form. Nothing is ever typed, clicked or submitted for you.
+- **Page samples**: a cleaned copy of a supported page, saved by you, so support for a site can be built from its real structure instead of guesses ([how](docs/page-samples.md)). Refused on exam and assessment pages.
 - **Submission results** from public data while you are on a question page: Codeforces (every verdict) and LeetCode (accepted only), with your handle set. **Capture modes**: *manual* (nothing is saved until you click) or *automatic* (saved after a verified Accepted result).
 
 **Library**
@@ -58,7 +67,7 @@ Then, when you are ready: [connect GitHub](#connect-github) to keep a permanent 
 - Every chart has a table view and keyboard-readable tooltips.
 
 **GitHub**
-- Connect with a fine-grained token or your own GitHub App (device flow); GitHub access is an optional permission requested only then.
+- Connect with **Sign in with GitHub** (in builds that include the project's GitHub App), a fine-grained token or your own GitHub App (device flow); GitHub access is an optional permission requested only then.
 - One meaningful commit per learning-record change (`docs(leetcode): add Two Sum solution`), no empty or duplicate commits, analytics commits only when numbers change.
 - Folders by platform / subject / topic / difficulty with `metadata.json`, solutions, attempts, notes and history; `Analytics/` JSON, heatmap SVGs and a portfolio README.
 - Contribution dashboard: konteyCodey commits, streaks, files, questions documented, GitHub's own contribution calendar — and which commits will not count, and why.
@@ -89,6 +98,10 @@ npm run dev
 ```
 
 ## Connect GitHub
+
+**If your copy shows *Sign in with GitHub*** (Dashboard → GitHub → Allow GitHub access): create a repository for your record (for example `coding-journey`, private recommended), install konteyCodey's GitHub App on that repository only (the link is on the page), click **Get sign-in code**, enter the code on github.com, and pick the repository. No token to create or paste.
+
+**Otherwise, with a token:**
 
 1. Create a repository for your record on GitHub, for example `coding-journey` (private recommended), or use an existing one with a folder such as `practice`. If you forked this project, give the record repository a different name: GitHub names are case-insensitive, so `konteyCodey` and `Konteycodey` clash.
 2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new): *Only select repositories* → that repository; *Repository permissions* → **Contents: Read and write**.
@@ -138,15 +151,29 @@ Produces `.output/konteycodey-<version>-chrome.zip`. You do not need to do this 
 | [06-roadmap](docs/06-roadmap.md) | Phase status, what is verified and how, inputs needed |
 | [PRIVACY](docs/PRIVACY.md) | Privacy policy |
 | [store-listing](docs/store-listing.md) | Chrome Web Store text, permission justifications, data disclosures |
+| [page-samples](docs/page-samples.md) | Save and share cleaned page samples so platform support can be built |
+| [maintainer](docs/maintainer.md) | One-click GitHub sign-in setup, releases, counting users without tracking, scaling |
+| [CONTRIBUTING](CONTRIBUTING.md) | Project rules, development setup, adding a platform |
+| [SECURITY](SECURITY.md) | Reporting a vulnerability privately |
 
 ## Limitations
 
-- **NextWave**: no automatic question detection or capture until real page snapshots are available (01-feasibility.md §1). Manual timer and manual capture work.
+- **NextWave**: no automatic question detection or capture until real page samples are available (01-feasibility.md §1; [save and share samples](docs/page-samples.md)). Manual timer and manual capture work.
 - **Submission results** are never read from platform pages (their structure is unverified); outcomes come from you, Codeforces' public API (every verdict) or LeetCode's public recent-accepted list (accepted only). HackerRank, CodeChef and NextWave results come from you.
 - **LeetCode** exposes only the last 20 accepted submissions publicly; no code, failures or attempt counts.
 - **GitHub** sync has not yet been run against github.com from this project; run `npm run test:live` or one sync from the dashboard and check the repository.
 - **AI assistant**: tested with a stubbed API; no real answer from Claude has been checked from this project (needs your key). Answers can be wrong; they are always labelled.
 - Time is an estimate of active time, labelled as such.
+
+## Open source
+
+konteyCodey is free software under the [MIT license](LICENSE): use it, copy it, change it and share it, keeping the copyright notice. Every release zip carries `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` (the licenses of the libraries inside it).
+
+- **Report a bug or ask for a feature**: [Issues](https://github.com/MAYANKKONTEY/Konteycodey/issues/new/choose).
+- **Help with a platform**: [save page samples](docs/page-samples.md) and share them privately; never attach them to a public issue.
+- **Contribute code**: read [CONTRIBUTING.md](CONTRIBUTING.md). The rules that keep the record trustworthy (no guessed selectors, no made-up numbers, no tracking) apply to every change.
+- **Security problem**: report it privately, as [SECURITY.md](SECURITY.md) explains.
+- **Forking**: change `PROJECT_URL` in `src/core/project.ts` so the in-app guide links point to your copy, and register your own GitHub App if you want one-click sign-in ([maintainer guide](docs/maintainer.md)).
 
 ## Privacy
 

@@ -1,0 +1,52 @@
+name: Platform support
+description: Ask for a platform, or say what konteyCodey gets wrong on one (NextWave first).
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        konteyCodey builds platform support only from real pages, never from guesses. If you can, save **page samples** with the extension ([how](https://github.com/MAYANKKONTEY/Konteycodey/blob/main/docs/page-samples.md)).
+
+        **Do not attach page samples here.** Issues are public, and samples are copies of pages you were logged in to. Say below that you have them; you will be asked to share them privately.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - NextWave (learning.ccbp.in)
+        - LeetCode
+        - HackerRank
+        - CodeChef
+        - Codeforces
+        - Another platform
+    validations:
+      required: true
+  - type: input
+    id: other
+    attributes:
+      label: If another platform, which one (address)?
+  - type: textarea
+    id: what
+    attributes:
+      label: What should konteyCodey do there?
+      description: For example, recognise question pages, read the language, detect accepted and failed submissions.
+    validations:
+      required: true
+  - type: checkboxes
+    id: samples
+    attributes:
+      label: Page samples
+      options:
+        - label: I have saved cleaned page samples with konteyCodey, checked them for personal data, and can share them privately.
+  - type: dropdown
+    id: kinds
+    attributes:
+      label: Which samples do you have?
+      multiple: true
+      options:
+        - Question page, before submitting
+        - After an accepted (passed) submission
+        - After a failed submission
+        - Submission details or history
+        - List of questions (course or topic)
+        - Something else

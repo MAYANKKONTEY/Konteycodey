@@ -44,12 +44,14 @@ flowchart LR
 | 6 | Classification engine | `src/core/taxonomy.ts` | Done: vocabulary, aliases, difficulty normalization, suggestions marked `suggested` |
 | 7 | Time tracking | `src/core/tracker.ts`, `src/content/page-tracker.ts`, `src/db/sessions.ts` | Done |
 | 8 | Local storage | `src/db/` | Done |
-| 9 | GitHub authentication | `src/github/auth.ts` | Done: fine-grained token, or device flow with your own GitHub App |
+| 9 | GitHub authentication | `src/github/auth.ts`, `src/core/project.ts` | Done: fine-grained token, device flow with your own GitHub App, or **Sign in with GitHub** through the project's shared App when the build has its public client ID (build-time variables; docs/maintainer.md). The shared App is not yet registered, so not yet run against github.com |
 | 10 | GitHub sync | `src/github/engine.ts`, `src/background/sync-runner.ts` | Done; tested against an in-memory GitHub fake. Live test `npm run test:live` exists; not yet run against github.com (needs your token) |
 | 11 | Analytics engine | `src/core/analytics.ts`, `src/core/heatmap.ts`, `src/github/repo-analytics.ts` | Done (pure functions) |
 | 12 | Learning intelligence | `src/core/insights.ts`; optional AI: `src/core/ai.ts`, `src/ai/client.ts`, `src/dashboard/ai.tsx` | Rule-based insights done. Optional AI assistant (your own Anthropic key, off by default): explain / review / optimize a solution, weekly review; answers labelled AI-generated |
 | 13 | Dashboard | `src/dashboard/` | Done: overview, questions (with date-range filter), capture, detail, breakdowns with drill-down pages per platform/subject/topic/language/difficulty, activity, analytics, GitHub, import, settings |
 | 14 | Settings and privacy | `src/dashboard/pages/SettingsPage.tsx` | Done: tracking, capture mode, result detection, defaults, revision intervals, sync, AI assistant, export, import, delete |
+| 15 | Page samples | `src/core/page-sample.ts` (text and URL rules), `src/content/page-sample.ts` (DOM walk), popup | Done: the user saves a cleaned copy of a supported page to share privately, so platform support is built from real structure (docs/page-samples.md). Refused on exam/assessment pages |
+| 16 | Licensing in the build | `LICENSE`, `build-tools/notices.ts`, `wxt.config.ts` hook | Every build carries `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` (licenses of the bundled production dependencies, read from `package-lock.json`) |
 
 Rule: platform-specific code lives only under `src/platforms/` and `src/import/`. `core`, `db` and `dashboard` know nothing about any website.
 
@@ -116,4 +118,6 @@ Konteycodey/
 | D9 | **GitHub App + device flow**, no backend | OAuth web flow + token-exchange server; personal access token | See 05-security.md. No client secret is needed, tokens are limited to the repos you pick, and there is nothing to host. |
 | D10 | Theme preference in `localStorage`; everything else in IndexedDB | All in IndexedDB | Synchronous read avoids a wrong-theme flash on first paint. |
 | D11 | In-memory search | IndexedDB full-text index | Personal libraries are small; a scan is simpler and fast enough. Revisit above ~20k questions. |
+| D13 | **Page samples saved by the user**, cleaned in the browser and downloaded; never uploaded | Asking users for raw "Save page as" files; a remote collection endpoint | Raw saved pages carry scripts, tokens, avatars and names. A remote endpoint would be tracking. The cleaner works on an inert copy (nothing loads or runs), removes what is not structure, and the user checks the file and shares it privately. |
+| D14 | **Shared GitHub App optional, set at build time** from public repository variables | A client ID in the source; no shared App | Forks and local builds work unchanged, nothing secret exists, and the maintainer can turn one-click sign-in on without a code change. |
 | D12 | Optional AI calls go **straight from the dashboard to api.anthropic.com with your own key** | A konteyCodey proxy server holding a shared key | No server to run or trust, no shared secret in the source, and you control cost and data. Anthropic's API allows browser origins (checked with a CORS preflight on 2026-12-08), so no extra browser permission is needed. The SDK is loaded only when the assistant is used. |

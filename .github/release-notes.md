@@ -17,6 +17,8 @@ The dashboard opens on its own. Your library stays in your browser; nothing is s
 3. Solve the question on NextWave as usual.
 4. Click konteyCodey → **Save this question**. The form opens with the page's link and title. Paste your code if it was not read from the editor, set the result, add notes, and save.
 
+**Help make NextWave automatic:** in the popup on NextWave, open **Help add NextWave support: save a page sample**. It saves a cleaned copy of the page to your computer (nothing is sent anywhere). Check it for your name and share it privately: [how](https://github.com/MAYANKKONTEY/Konteycodey/blob/main/docs/page-samples.md).
+
 On LeetCode, HackerRank, CodeChef and Codeforces question pages are recognised automatically: a small *Question detected* card appears with **Save**.
 
-Full guide: [README](https://github.com/MAYANKKONTEY/Konteycodey#readme) · Privacy: [PRIVACY.md](https://github.com/MAYANKKONTEY/Konteycodey/blob/main/docs/PRIVACY.md)
+Free and open source under the MIT license. Full guide: [README](https://github.com/MAYANKKONTEY/Konteycodey#readme) · Privacy: [PRIVACY.md](https://github.com/MAYANKKONTEY/Konteycodey/blob/main/docs/PRIVACY.md) · Report a problem: [Issues](https://github.com/MAYANKKONTEY/Konteycodey/issues/new/choose)
