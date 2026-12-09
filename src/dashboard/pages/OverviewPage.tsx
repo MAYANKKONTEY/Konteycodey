@@ -19,6 +19,7 @@ import {
 import { formatDuration, formatLocalDateTime } from '../../core/format';
 import { todayKey } from '../../core/heatmap';
 import { recommendations, revisionQueue } from '../../core/insights';
+import { goalFromSettings, studySummary } from '../../core/study';
 import { db } from '../../db/database';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import { DEFAULT_REVISION_INTERVALS } from '../../core/settings';
@@ -27,6 +28,7 @@ import { Badge, Button, Card, EmptyState, SectionTitle, Segmented } from '../../
 import { href, navigate } from '../../ui/router';
 import { useGithub } from '../../ui/useGithub';
 import { useLibrary } from '../../ui/useLibrary';
+import { GoalCard } from '../../ui/study';
 import { useSettings } from '../../ui/useSettings';
 import { groupHref, SECTION_OF } from './GroupPage';
 
@@ -108,8 +110,9 @@ export function OverviewPage() {
       recs: recommendations(lib.questions, lib.attempts, lib.reviews, today, intervals),
       due: revisionQueue(lib.questions, lib.reviews, today, intervals).filter((p) => p.due <= today),
       recent: [...lib.questions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6),
+      study: settings ? studySummary(lib, goalFromSettings(settings), today) : null,
     };
-  }, [lib, today, intervals]);
+  }, [lib, today, intervals, settings]);
 
   if (!lib || !data) return <p className="text-sm text-muted">Loading…</p>;
 
@@ -191,6 +194,8 @@ export function OverviewPage() {
         <StatTile label="Current streak" value={`${streak.current}d`} sub={`Longest ${streak.longest}d`} title="Consecutive days with any recorded practice" />
         <StatTile label="This week" value={week.solved} sub={`solved · ${week.activeDays}/7 active days`} />
       </div>
+
+      {data.study && <GoalCard study={data.study} settingsHref={href('/settings')} />}
 
       <ChartCard
         title="Activity calendar"

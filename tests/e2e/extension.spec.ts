@@ -18,6 +18,8 @@ test('manifest requests only the minimum permissions', async ({ context, extensi
   // GitHub access is optional: requested only when the user connects.
   expect(manifest.host_permissions.some((h: string) => h.includes('github'))).toBe(false);
   expect(manifest.optional_host_permissions).toEqual(['https://api.github.com/*', 'https://github.com/*']);
+  // Notifications only when the user turns on revision reminders.
+  expect(manifest.optional_permissions).toEqual(['notifications']);
   // The optional AI assistant needs no permission: Anthropic's API allows browser origins.
   expect(JSON.stringify(manifest)).not.toContain('anthropic');
   // Content scripts run only on the supported platforms.
@@ -470,4 +472,51 @@ test('page sample: saves a cleaned copy of a supported page and refuses assessme
   await popup.reload();
   await popup.getByRole('button', { name: 'Save cleaned sample' }).click();
   await expect(popup.getByText('This looks like an exam or assessment page, so konteyCodey will not copy it.')).toBeVisible();
+});
+
+test('study tools: a daily goal shows real progress in the popup and on the Overview', async ({ context, extensionId, dashboard }) => {
+  const settings = await dashboard('#/settings');
+  await expect(settings.getByRole('heading', { name: 'Daily goal and reminders' })).toBeVisible();
+  // Reminders are off until the user turns them on (and Chrome grants notifications).
+  await expect(settings.getByLabel(/Remind me once a day/)).not.toBeChecked();
+  await settings.getByLabel('Questions a day').fill('2');
+  await settings.getByLabel('Questions a day').press('Tab');
+  await settings.getByLabel('Active minutes a day').fill('3');
+  await settings.getByLabel('Active minutes a day').press('Tab');
+  await expect(settings.getByText(/A whole number from 5 to 600/)).toBeVisible();
+  await settings.getByLabel('Active minutes a day').fill('');
+  await settings.getByLabel('Active minutes a day').press('Tab');
+
+  const add = async (title: string) => {
+    const page = await dashboard('#/capture');
+    await page.getByLabel('Title').fill(title);
+    await page.getByLabel('Subject').selectOption('dsa');
+    await page.getByRole('button', { name: 'Save question' }).first().click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await page.close();
+  };
+  await add('Valid Anagram');
+
+  const overview = await dashboard('#/overview');
+  const card = overview.getByRole('region', { name: 'Daily goal' });
+  await expect(card.getByText('2 questions a day', { exact: false })).toBeVisible();
+  await expect(card.getByRole('progressbar', { name: 'Questions today' })).toHaveAttribute('aria-valuenow', '1');
+  await expect(card.getByText('Not met yet today.', { exact: false })).toBeVisible();
+  await expect(card.getByText('Met on 0 of the last 7 days')).toBeVisible();
+
+  await add('Group Anagrams');
+  await overview.reload();
+  await expect(card.getByText('Met today.', { exact: false })).toBeVisible();
+  await expect(card.getByText('Met on 1 of the last 7 days')).toBeVisible();
+  await card.scrollIntoViewIfNeeded();
+  await shot(overview, '15-daily-goal');
+
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 360, height: 600 });
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  const strip = popup.getByRole('region', { name: 'Daily goal' });
+  await expect(strip.getByText('Daily goal met')).toBeVisible();
+  await expect(strip.getByRole('progressbar', { name: 'Questions' })).toHaveAttribute('aria-valuenow', '2');
+  await expect(strip.getByText('Practice streak:')).toContainText('1 day');
+  await shot(popup, '16-popup-goal');
 });

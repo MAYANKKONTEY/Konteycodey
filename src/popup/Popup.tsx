@@ -8,13 +8,16 @@ import { parseHideWords, SAMPLE_SCENARIO_LABELS, SAMPLE_SCENARIOS, type SampleSc
 import { projectDocUrl } from '../core/project';
 import type { SampleResult } from '../content/page-sample';
 import { loadSettings } from '../core/settings';
+import { goalFromSettings, hasGoal, studySummary, type StudySummary } from '../core/study';
 import { languageName, STATUS_LABELS, type SubmissionStatus } from '../core/taxonomy';
 import { clock } from '../core/tracker';
+import { loadRecentActivity } from '../db/activity';
 import { db } from '../db/database';
 import { pageKeyFor } from '../platforms/page-key';
 import { detectFromUrl, PLATFORM_NAMES, type Detection } from '../platforms/registry';
 import { Badge, Button, Logo } from '../ui/components';
 import { requestSync } from '../ui/sync';
+import { GoalMeter } from '../ui/study';
 import { useGithub } from '../ui/useGithub';
 
 interface ActiveTab {
@@ -87,19 +90,15 @@ export function Popup() {
 
   const today = useLiveQuery(async () => {
     const now = new Date();
-    const [all, reviews, settings, sessions] = await Promise.all([
-      db.questions.toArray(),
-      db.reviews.toArray(),
-      loadSettings(),
-      db.activitySessions.where('lastSeenAt').aboveOrEqual(new Date(now.getTime() - 36 * 3600_000).toISOString()).toArray(),
-    ]);
     const t = todayKey();
+    const [{ input, allReviews }, settings] = await Promise.all([loadRecentActivity(t, STREAK_WINDOW_DAYS), loadSettings()]);
     return {
-      saved: all.filter((q) => isSameLocalDay(q.createdAt, now)).length,
-      solved: all.filter((q) => q.status === 'accepted' && isSameLocalDay(q.solvedAt, now)).length,
-      due: revisionQueue(all, reviews, t, settings.revisionIntervals).filter((p) => p.due <= t).length,
+      saved: input.questions.filter((q) => isSameLocalDay(q.createdAt, now)).length,
+      solved: input.questions.filter((q) => q.status === 'accepted' && isSameLocalDay(q.solvedAt, now)).length,
+      due: revisionQueue(input.questions, allReviews, t, settings.revisionIntervals).filter((p) => p.due <= t).length,
       // Tracker estimate for sessions that started today (local time).
-      activeSeconds: sessions.filter((s) => isSameLocalDay(s.startedAt, now)).reduce((n, s) => n + s.activeSeconds, 0),
+      activeSeconds: input.sessions.filter((s) => isSameLocalDay(s.startedAt, now)).reduce((n, s) => n + s.activeSeconds, 0),
+      study: studySummary(input, goalFromSettings(settings), t, STREAK_WINDOW_DAYS),
     };
   }, []);
 
@@ -245,6 +244,8 @@ export function Popup() {
         <Mini label="Due to revise" value={today?.due} onClick={() => openDashboard('#/analytics')} />
       </section>
 
+      {today && <GoalStrip study={today.study} />}
+
       <section className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface text-xs">
         <Row
           label="GitHub"
@@ -357,6 +358,40 @@ function SampleSaver({ tabId, platformName, open }: { tabId: number | null; plat
         )}
       </div>
     </details>
+  );
+}
+
+/** The popup reads this many days of records; longer streaks show as "N+". */
+const STREAK_WINDOW_DAYS = 120;
+
+function GoalStrip({ study }: { study: StudySummary }) {
+  const { goal, today } = study;
+  const streak = `${study.streak.current}${study.capped.streak ? '+' : ''} day${study.streak.current === 1 ? '' : 's'}`;
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs" aria-label="Daily goal">
+      {hasGoal(goal) ? (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{today.met ? 'Daily goal met' : 'Daily goal'}</span>
+            <span className="text-muted">
+              Met {study.metThisWeek} of the last 7 days
+            </span>
+          </div>
+          {goal.questions !== null && <GoalMeter label="Questions" value={today.practised} target={goal.questions} />}
+          {goal.minutes !== null && <GoalMeter label="Active minutes" value={today.activeMinutes} target={goal.minutes} />}
+        </>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted">No daily goal set.</span>
+          <button type="button" className="text-accent hover:underline" onClick={() => openDashboard('#/settings')}>
+            Set a goal
+          </button>
+        </div>
+      )}
+      <div className="text-muted" title="Days in a row with any recorded practice">
+        Practice streak: <span className="font-medium text-text tabular-nums">{streak}</span>
+      </div>
+    </section>
   );
 }
 

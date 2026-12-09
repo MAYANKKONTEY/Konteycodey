@@ -155,8 +155,12 @@ export function StatusBadge({ status }: { status: SubmissionStatus }) {
   return <Badge tone={tone}>{STATUS_LABELS[status]}</Badge>;
 }
 
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx('rounded-lg border border-border bg-surface', className)}>{children}</section>;
+export function Card({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+  return (
+    <section aria-label={label} className={cx('rounded-lg border border-border bg-surface', className)}>
+      {children}
+    </section>
+  );
 }
 
 export function SectionTitle({ children, description }: { children: ReactNode; description?: ReactNode }) {

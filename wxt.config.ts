@@ -37,6 +37,8 @@ export default defineConfig({
     host_permissions: PLATFORM_HOST_PERMISSIONS,
     // GitHub access is requested when the user connects, not at install.
     optional_host_permissions: GITHUB_HOST_PERMISSIONS,
+    // Asked for only when the user turns on revision reminders in Settings.
+    optional_permissions: ['notifications'],
     action: { default_title: 'konteyCodey' },
   },
 });

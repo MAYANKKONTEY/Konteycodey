@@ -59,6 +59,8 @@ export type ContentMessage = z.infer<typeof ContentMessageSchema>;
 export const ExtensionMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sync.run'), reason: z.enum(['manual', 'change']), force: z.optional(z.boolean()) }),
   z.object({ type: z.literal('contributions.refresh') }),
+  /** Settings → "Show a test reminder". */
+  z.object({ type: z.literal('reminder.test') }),
 ]);
 export type ExtensionMessage = z.infer<typeof ExtensionMessageSchema>;
 

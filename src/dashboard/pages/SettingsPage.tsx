@@ -11,6 +11,7 @@ import { Button, Card, Field, Input, SectionTitle, Select } from '../../ui/compo
 import { downloadJson, downloadText, timestampForFilename } from '../../ui/download';
 import { href } from '../../ui/router';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../ui/theme';
+import { GoalFields, ReminderFields } from '../../ui/study';
 import { useSettings } from '../../ui/useSettings';
 
 const CADENCE_LABELS: Record<Settings['analyticsCadence'], string> = {
@@ -106,6 +107,18 @@ export function SettingsPage() {
                 }}
               />
             </Field>
+          </div>
+        </Card>
+      )}
+
+      {settings && (
+        <Card className="p-5">
+          <SectionTitle description="Set a target for each day. Progress shows in the toolbar popup and on the Overview, counted from what you record.">
+            Daily goal and reminders
+          </SectionTitle>
+          <div className="flex flex-col gap-5">
+            <GoalFields settings={settings} save={save} />
+            <ReminderFields settings={settings} save={save} />
           </div>
         </Card>
       )}

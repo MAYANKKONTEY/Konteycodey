@@ -5,6 +5,7 @@
  */
 import * as z from 'zod/mini';
 import { AI_EFFORTS, AI_MODEL_IDS, DEFAULT_AI_MODEL } from './ai-options';
+import { GOAL_MINUTE_RANGE, GOAL_QUESTION_RANGE } from './study-limits';
 import { NORMALIZED_DIFFICULTIES } from './taxonomy';
 
 // zod/mini (same rules as the full library, a fraction of the size): this
@@ -65,6 +66,18 @@ export const SettingsSchema = z.object({
   aiEnabled: z._default(z.boolean(), false),
   aiModel: z._default(z.enum(AI_MODEL_IDS), DEFAULT_AI_MODEL),
   aiEffort: z._default(z.enum(AI_EFFORTS), 'medium'),
+  /** Daily goal (src/core/study.ts). null = that target is not set. */
+  dailyGoalQuestions: z._default(z.nullable(z.int().check(z.gte(GOAL_QUESTION_RANGE.min), z.lte(GOAL_QUESTION_RANGE.max))), null),
+  dailyGoalMinutes: z._default(z.nullable(z.int().check(z.gte(GOAL_MINUTE_RANGE.min), z.lte(GOAL_MINUTE_RANGE.max))), null),
+  /**
+   * One browser notification a day, at `reminderHour` local time, when
+   * revisions are due or the daily goal is not met. Off by default; turning
+   * it on asks Chrome for the optional "notifications" permission.
+   */
+  revisionReminders: z._default(z.boolean(), false),
+  reminderHour: z._default(z.int().check(z.gte(0), z.lte(23)), 19),
+  /** Set when the first-run setup is finished or skipped. */
+  setupDone: z._default(z.boolean(), false),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
