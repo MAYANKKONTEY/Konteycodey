@@ -80,10 +80,10 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen flex-col md:flex-row">
       <Sidebar active={active} />
       <main className="min-w-0 flex-1">
-        <div className="mx-auto max-w-6xl px-8 py-8">
+        <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
           <Suspense fallback={<p className="text-sm text-muted" role="status">Loading…</p>}>{page}</Suspense>
         </div>
       </main>

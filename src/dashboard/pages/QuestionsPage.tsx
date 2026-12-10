@@ -213,7 +213,7 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
                 options={SUBMISSION_STATUSES.map((s) => [s, STATUS_LABELS[s]])} />
               <FilterSelect label="GitHub" value={filters.syncState} onChange={(v) => update({ sync: v })}
                 options={(Object.keys(SYNC_LABELS) as Array<Question['sync']['state']>).map((k) => [k, SYNC_LABELS[k]])} />
-              <fieldset className="flex items-center gap-1.5 text-xs text-muted">
+              <fieldset className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
                 <legend className="sr-only">Date range</legend>
                 <Select
                   aria-label="Date to filter by"

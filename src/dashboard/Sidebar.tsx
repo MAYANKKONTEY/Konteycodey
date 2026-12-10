@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useState } from 'react';
 import { db } from '../db/database';
 import { cx, Logo } from '../ui/components';
 import { href } from '../ui/router';
@@ -56,19 +57,34 @@ export function Sidebar({ active }: { active: string }) {
         : gh.pending
           ? { text: String(gh.pending), tone: 'text-subtle', title: `${gh.pending} waiting to sync` }
           : null;
+  // Narrow windows (below the md breakpoint): a top bar whose menu opens on
+  // request, so the page keeps the full width. Closes after each navigation.
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [active]);
   return (
-    <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface px-3 py-4">
-      <a href={href('/overview')} className="mb-5 flex items-center gap-2 px-2">
-        <Logo size={26} />
-        <span className="text-sm font-semibold tracking-tight">konteyCodey</span>
-      </a>
-      <a
-        href={href('/capture')}
-        className="mb-4 flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent text-sm font-medium text-accent-fg hover:opacity-90"
-      >
-        <span aria-hidden>＋</span> New question
-      </a>
-      <nav aria-label="Main" className="flex flex-col gap-3">
+    <aside className="z-10 flex w-full shrink-0 flex-col border-b border-border bg-surface px-3 py-3 md:sticky md:top-0 md:h-screen md:w-56 md:overflow-y-auto md:border-r md:border-b-0 md:py-4">
+      <div className="flex items-center gap-2 md:mb-4 md:flex-col md:items-stretch md:gap-0">
+        <a href={href('/overview')} className="flex items-center gap-2 px-2 md:mb-5">
+          <Logo size={26} />
+          <span className="text-sm font-semibold tracking-tight">konteyCodey</span>
+        </a>
+        <a
+          href={href('/capture')}
+          className="ml-auto flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:opacity-90 md:ml-0"
+        >
+          <span aria-hidden>＋</span> New question
+        </a>
+        <button
+          type="button"
+          className="flex h-8 items-center rounded-md border border-border px-2.5 text-sm text-text hover:bg-surface-2 md:hidden"
+          aria-expanded={menuOpen}
+          aria-controls="main-nav"
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          Menu
+        </button>
+      </div>
+      <nav id="main-nav" aria-label="Main" className={cx('mt-3 flex-col gap-3 md:mt-0 md:flex', menuOpen ? 'flex' : 'hidden')}>
         {GROUPS.map((g, i) => (
           <div key={i} className="flex flex-col gap-0.5">
             {g.label && <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wide text-subtle">{g.label}</div>}
@@ -94,7 +110,7 @@ export function Sidebar({ active }: { active: string }) {
           </div>
         ))}
       </nav>
-      <div className="mt-auto px-2 pt-4 text-[11px] leading-relaxed text-subtle">
+      <div className="mt-auto hidden px-2 pt-4 text-[11px] leading-relaxed text-subtle md:block">
         {gh?.config
           ? `Local-first · synced to ${gh.config.owner}/${gh.config.repo}`
           : 'Local-first · your data stays in this browser until you connect GitHub.'}

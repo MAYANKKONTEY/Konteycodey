@@ -300,7 +300,7 @@ export function Segmented<K extends string>({
   onChange: (k: K) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-md border border-border p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex max-w-full flex-wrap rounded-md border border-border p-0.5">
       {(Object.keys(options) as K[]).map((k) => (
         <button
           key={k}
