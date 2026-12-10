@@ -10,11 +10,11 @@
 import { dayKey } from '../core/analytics';
 import { revisionQueue } from '../core/insights';
 import { loadSettings, type Settings } from '../core/settings';
-import { goalFromSettings, nextReminderAt, reminderText, studySummary } from '../core/study';
+import { goalFromSettings, nextReminderAt, REMINDER_ALARM, reminderText, studySummary } from '../core/study';
 import { loadRecentActivity } from '../db/activity';
 
-export const REMINDER_ALARM = 'konteycodey-reminder';
-export const REMINDER_NOTIFICATION = 'konteycodey-reminder';
+export { REMINDER_ALARM };
+export const REMINDER_NOTIFICATION = REMINDER_ALARM;
 const LAST_SHOWN_KEY = 'konteycodey.reminder.lastShown';
 
 export const hasNotificationPermission = () => browser.permissions.contains({ permissions: ['notifications'] });
@@ -61,4 +61,18 @@ export async function runReminder({ test = false, now = new Date() } = {}): Prom
   });
   if (!test) await browser.storage.local.set({ [LAST_SHOWN_KEY]: today });
   return 'shown';
+}
+
+/**
+ * On browser start: Chrome may drop alarms across restarts, and rescheduling
+ * moves the alarm to the next occurrence. If today's hour has already passed
+ * (the browser was closed then), show today's reminder now, at most once a
+ * day as always, then schedule the next one.
+ */
+export async function catchUpReminder(now = new Date()): Promise<ReminderOutcome | null> {
+  const settings = await loadSettings();
+  let outcome: ReminderOutcome | null = null;
+  if (settings.revisionReminders && now.getHours() >= settings.reminderHour) outcome = await runReminder({ now });
+  await scheduleReminder(settings, now);
+  return outcome;
 }

@@ -5,7 +5,7 @@ import { AI_EFFORTS, AI_EFFORT_LABELS, AI_MODELS, aiModel } from '../../core/ai'
 import { ANALYTICS_CADENCES, DEFAULT_REVISION_INTERVALS, type Settings } from '../../core/settings';
 import { checkAiKey, deleteAiKey, getAiKey, saveAiKey } from '../../ai/client';
 import { DIFFICULTY_LABELS, LANGUAGES, NORMALIZED_DIFFICULTIES, SUBJECTS } from '../../core/taxonomy';
-import { deleteAllData, exportBackup, importBackup, type ImportResult } from '../../db/backup';
+import { deleteEverything, exportBackup, importBackup, type ImportResult } from '../../db/backup';
 import { db } from '../../db/database';
 import { Button, Card, Field, Input, SectionTitle, Select } from '../../ui/components';
 import { downloadJson, downloadText, timestampForFilename } from '../../ui/download';
@@ -68,7 +68,7 @@ export function SettingsPage() {
   }
 
   async function onDeleteAll() {
-    await deleteAllData();
+    await deleteEverything();
     setConfirmText('');
     setDeleted(true);
   }
@@ -308,7 +308,7 @@ export function SettingsPage() {
       </Card>
 
       <Card className="border-danger/40 p-5">
-        <SectionTitle description="Permanently removes every question, solution and note from this browser.">Delete local data</SectionTitle>
+        <SectionTitle description="Permanently removes every question, solution and note from this browser, the GitHub connection, the AI key and your settings (handles, goal, reminders).">Delete local data</SectionTitle>
         {deleted ? (
           <p className="text-sm text-muted">All local data was deleted.</p>
         ) : (

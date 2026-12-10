@@ -28,7 +28,14 @@ function GoalInput({
   const [text, setText] = useState(value === null ? '' : String(value));
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setText(value === null ? '' : String(value)), [value]);
-  function commit(raw: string) {
+  const rangeError = `A whole number from ${range.min} to ${range.max}, or empty for no target.`;
+  function commit(raw: string, badInput = false) {
+    // A number field reports "" for text it cannot read (such as "3e"):
+    // that is a typo, not a request to remove the goal.
+    if (badInput) {
+      setError(rangeError);
+      return;
+    }
     const t = raw.trim();
     if (t === '') {
       setError(null);
@@ -37,7 +44,7 @@ function GoalInput({
     }
     const n = Number(t);
     if (!Number.isInteger(n) || n < range.min || n > range.max) {
-      setError(`A whole number from ${range.min} to ${range.max}, or empty for no target.`);
+      setError(rangeError);
       return;
     }
     setError(null);
@@ -54,7 +61,7 @@ function GoalInput({
         placeholder="No target"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onBlur={(e) => commit(e.target.value)}
+        onBlur={(e) => commit(e.target.value, e.target.validity.badInput)}
         aria-invalid={error ? true : undefined}
       />
     </Field>

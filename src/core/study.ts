@@ -109,6 +109,9 @@ export function describeGoal(goal: DailyGoal): string | null {
 // Revision reminder (optional; needs the "notifications" permission)
 // ---------------------------------------------------------------------------
 
+/** Name of the reminder alarm and its notification. */
+export const REMINDER_ALARM = 'konteycodey-reminder';
+
 export const REMINDER_HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 export function formatHour(hour: number): string {

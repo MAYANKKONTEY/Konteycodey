@@ -481,6 +481,12 @@ test('study tools: a daily goal shows real progress in the popup and on the Over
   await expect(settings.getByLabel(/Remind me once a day/)).not.toBeChecked();
   await settings.getByLabel('Questions a day').fill('2');
   await settings.getByLabel('Questions a day').press('Tab');
+  // Text the number field cannot read is a typo: it shows the error and keeps the goal of 2.
+  await settings.getByLabel('Questions a day').pressSequentially('e');
+  await settings.getByLabel('Questions a day').press('Tab');
+  await expect(settings.getByText(/A whole number from 1 to 50/)).toBeVisible();
+  await settings.reload();
+  await expect(settings.getByLabel('Questions a day')).toHaveValue('2');
   await settings.getByLabel('Active minutes a day').fill('3');
   await settings.getByLabel('Active minutes a day').press('Tab');
   await expect(settings.getByText(/A whole number from 5 to 600/)).toBeVisible();

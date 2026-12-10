@@ -3,7 +3,7 @@ import { cachingFetch } from '../background/page-intel';
 import { makeClient, refreshContributions, runSync } from '../background/sync-runner';
 import { ExtensionMessageSchema } from '../core/messages';
 import { loadSettings, onSettingsChanged } from '../core/settings';
-import { REMINDER_ALARM, REMINDER_NOTIFICATION, runReminder, scheduleReminder } from '../background/reminders';
+import { catchUpReminder, REMINDER_ALARM, REMINDER_NOTIFICATION, runReminder, scheduleReminder } from '../background/reminders';
 import { pruneDrafts } from '../db/drafts';
 import { closeStaleSessions } from '../db/sessions';
 import { getConfig } from '../github/store';
@@ -30,7 +30,7 @@ export default defineBackground(() => {
     void loadSettings().then((s) => scheduleReminder(s));
   });
   browser.runtime.onStartup.addListener(() => {
-    void loadSettings().then((s) => scheduleReminder(s));
+    void catchUpReminder().catch((e) => console.warn('konteyCodey reminder:', e));
   });
 
   // Optional revision reminder: rescheduled whenever its settings or the

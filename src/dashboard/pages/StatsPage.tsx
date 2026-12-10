@@ -5,7 +5,7 @@
  * never mixed into konteyCodey's own analytics.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatLocalDateTime } from '../../core/format';
 import { isStale, type CodeforcesProfile, type LeetCodeProfile, type StatsPlatform, type StoredProfile } from '../../core/platform-stats';
 import { db } from '../../db/database';
@@ -44,16 +44,23 @@ export function StatsPage() {
 
 type Load = { stored: StoredProfile | null; loading: boolean; error: string | null };
 
+const sameHandle = (a: string | null, b: string | null) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+
 function useProfile(platform: StatsPlatform, handle: string | null) {
   const [state, setState] = useState<Load>({ stored: null, loading: false, error: null });
+  // The handle shown now. A fetch started for another handle (changed in
+  // another tab meanwhile) must not put its numbers under this one.
+  const current = useRef(handle);
+  current.current = handle;
 
   const refresh = async (h: string) => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      setState({ stored: await refreshProfile(platform, h, fetchImpl), loading: false, error: null });
+      const stored = await refreshProfile(platform, h, fetchImpl);
+      if (sameHandle(current.current, h)) setState({ stored, loading: false, error: null });
     } catch (e) {
       const msg = e instanceof PlatformApiError ? e.message : `Could not reach ${PLATFORM_NAMES[platform]}.`;
-      setState((s) => ({ ...s, loading: false, error: msg }));
+      if (sameHandle(current.current, h)) setState((s) => ({ ...s, loading: false, error: msg }));
     }
   };
 
@@ -74,7 +81,8 @@ function useProfile(platform: StatsPlatform, handle: string | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform, handle]);
 
-  return { ...state, refresh: () => handle && refresh(handle) };
+  const stored = state.stored && sameHandle(state.stored.handle, handle) ? state.stored : null;
+  return { ...state, stored, refresh: () => handle && refresh(handle) };
 }
 
 function PlatformSection({ platform, handle }: { platform: StatsPlatform; handle: string | null }) {

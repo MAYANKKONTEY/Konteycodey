@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { REMINDER_ALARM, runReminder, scheduleReminder } from '../../src/background/reminders';
+import { catchUpReminder, REMINDER_ALARM, runReminder, scheduleReminder } from '../../src/background/reminders';
+import { deleteEverything } from '../../src/db/backup';
 import { saveSettings, loadSettings } from '../../src/core/settings';
 import { loadRecentActivity } from '../../src/db/activity';
 import { db } from '../../src/db/database';
@@ -61,6 +62,40 @@ describe('revision reminder', () => {
     // The Settings test button ignores the once-a-day rule.
     expect(await runReminder({ now: NOW, test: true })).toBe('shown');
     expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('on browser start, shows a reminder missed while the browser was closed, then schedules the next', async () => {
+    await dueQuestion();
+    await saveSettings({ revisionReminders: true, reminderHour: 19 });
+    const create = vi.spyOn(fakeBrowser.notifications, 'create');
+
+    // Started before the hour: nothing yet, the alarm is set for today.
+    expect(await catchUpReminder(new Date(2026, 11, 9, 18, 30))).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+    expect((await fakeBrowser.alarms.get(REMINDER_ALARM))?.scheduledTime).toBe(new Date(2026, 11, 9, 19).getTime());
+
+    // Started after the hour: today's reminder is shown now, once.
+    expect(await catchUpReminder(new Date(2026, 11, 9, 20, 15))).toBe('shown');
+    expect(await catchUpReminder(new Date(2026, 11, 9, 22))).toBe('already_shown_today');
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((await fakeBrowser.alarms.get(REMINDER_ALARM))?.scheduledTime).toBe(new Date(2026, 11, 10, 19).getTime());
+  });
+
+  it('Delete everything removes settings and stops reminders', async () => {
+    const remove = vi.fn(async () => true);
+    Object.assign((fakeBrowser as unknown as { permissions: object }).permissions, { remove });
+    await dueQuestion();
+    await saveSettings({ revisionReminders: true, leetcodeUsername: 'someone', dailyGoalQuestions: 3 });
+    await scheduleReminder(await loadSettings(), NOW);
+
+    await deleteEverything();
+
+    const s = await loadSettings();
+    expect([s.revisionReminders, s.leetcodeUsername, s.dailyGoalQuestions]).toEqual([false, null, null]);
+    expect(await db.questions.count()).toBe(0);
+    expect(await fakeBrowser.alarms.get(REMINDER_ALARM)).toBeUndefined();
+    expect(remove).toHaveBeenCalledWith({ permissions: ['notifications'] });
+    expect(await runReminder({ now: NOW })).toBe('off');
   });
 
   it('stays quiet when nothing is due and there is no goal', async () => {
