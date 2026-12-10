@@ -4,7 +4,9 @@
  * hands page data to the capture form when the user clicks Save.
  *
  * It never reads keystrokes, form fields or page text: input listeners only
- * record that input happened. It never clicks, types or submits.
+ * record that input happened. It never clicks, types or submits. The one
+ * exception is NextWave's question header (title only), because its tab
+ * title never names the question; see src/platforms/nextwave/dom.ts.
  */
 import { newId } from '../core/identity';
 import { pageKeyFor } from '../platforms/page-key';
@@ -14,6 +16,7 @@ import type { Settings } from '../core/settings';
 import { ActiveTimer, looksLikeAssessment } from '../core/tracker';
 import { detectFromUrl, type Detection } from '../platforms/registry';
 import { suggestTitleFromTab } from '../platforms/tab-title';
+import { readNextwaveHeader } from '../platforms/nextwave/dom';
 import { BRIDGE_REQUEST, BRIDGE_RESPONSE, type EditorRead } from './editor-reader';
 
 const HEARTBEAT_MS = 15_000;
@@ -171,6 +174,8 @@ export class PageTracker {
   }
 
   private pageTitle(d: Detection): string | null {
+    // NextWave's tab title is the same on every page; the question header is the only place that names it.
+    if (d.platformId === 'nextwave') return d.isQuestionPage ? readNextwaveHeader(this.win.document).title : null;
     const raw = this.win.document.title.trim();
     return suggestTitleFromTab(d.platformId, raw) ?? (raw || null);
   }

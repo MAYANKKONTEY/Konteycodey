@@ -59,4 +59,5 @@ When support is built from your samples, it is tested against those saved pages 
 - The cleaner is `src/core/page-sample.ts` (text and URL rules, unit-tested in `tests/unit/page-sample.test.ts`) and `src/content/page-sample.ts` (the DOM walk over an inert copy of the page, tested end to end in `tests/e2e/extension.spec.ts`).
 - The copy is made in a document with no browsing context, so nothing in it loads or runs while it is cleaned.
 - Not copied, and listed in the file's header: open shadow roots and frames. If the code editor lives in a frame, the header shows the frame's (cleaned) address.
+- What has been verified so far for NextWave: [platforms/nextwave.md](platforms/nextwave.md).
 - Store samples as test fixtures only after a second check for personal data, under `tests/fixtures/<platform>/`, and only when the person who saved them agrees.

@@ -188,7 +188,7 @@ export function Popup() {
             ) : (
               <div className="text-xs text-muted">
                 {supported.platformId === 'nextwave'
-                  ? 'konteyCodey does not yet recognise NextWave question pages automatically. Start the timer yourself when you work on a question.'
+                  ? 'This NextWave page is not a coding question. Open a question (learning.ccbp.in/question/…) and the timer starts by itself, or start it yourself here.'
                   : 'This page is not a question page.'}
               </div>
             )}
