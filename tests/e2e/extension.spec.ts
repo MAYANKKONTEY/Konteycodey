@@ -18,6 +18,8 @@ test('manifest requests only the minimum permissions', async ({ context, extensi
   // GitHub access is optional: requested only when the user connects.
   expect(manifest.host_permissions.some((h: string) => h.includes('github'))).toBe(false);
   expect(manifest.optional_host_permissions).toEqual(['https://api.github.com/*', 'https://github.com/*']);
+  // Notifications only when the user turns on revision reminders.
+  expect(manifest.optional_permissions).toEqual(['notifications']);
   // The optional AI assistant needs no permission: Anthropic's API allows browser origins.
   expect(JSON.stringify(manifest)).not.toContain('anthropic');
   // Content scripts run only on the supported platforms.
@@ -405,4 +407,219 @@ test('optional AI assistant: off by default, previews the request, labels the an
   await page.getByText('Preview exactly what will be sent').click();
   await expect(page.locator('details pre').nth(1)).toContainText('"thisWeek"');
   await expect(page.locator('details pre').nth(1)).not.toContainText('Two Sum');
+});
+
+test('page sample: saves a cleaned copy of a supported page and refuses assessment pages', async ({ context, extensionId }) => {
+  // A stand-in page (not NextWave's real structure) holding everything the cleaner must remove.
+  const page = `<!doctype html><html><head><title>Two Sum | Ravi Kumar</title>
+    <meta name="csrf-token" content="s3cr3tvalue"><meta name="viewport" content="width=device-width">
+    <link rel="stylesheet" href="/app.css?v=1"><style>.q{color:red}</style>
+    <script>window.__SESSION__ = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8";</script></head>
+    <body><!-- build abc -->
+      <header data-testid="profile">Hi Ravi Kumar · ravi@example.com · 9876543210 <img src="/avatar/ravi.png?sig=xyz" alt="Ravi"></header>
+      <main class="question-page" data-question-id="0d4c6a2e-6c6b-4f0e-9a7d-3c2b1a0f9e8d">
+        <h1 class="q">Two Sum</h1><p>Return indices. Answer modulo 1000000007.</p>
+        <a href="/practice/next?q_id=42&token=abc">Next</a>
+        <select id="lang"><option value="PYTHON" selected>Python</option><option value="CPP">C++</option></select>
+        <textarea id="notes">my private draft</textarea>
+        <input id="search" value="typed text"><input type="hidden" name="csrf" value="csrf-123">
+        <button onclick="steal()">Submit</button>
+        <div id="host"></div>
+        <iframe src="/editor?session=abc"></iframe>
+      </main>
+      <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<b>inside</b>';</script>
+    </body></html>`;
+  await context.route('https://learning.ccbp.in/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: page }));
+  const site = await context.newPage();
+  await site.goto('https://learning.ccbp.in/practice/question?q_id=42&s_id=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8');
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  await site.bringToFront();
+  await popup.reload();
+  await expect(popup.getByText('NextWave', { exact: true })).toBeVisible();
+  // Open by default on NextWave, the platform that needs samples most.
+  await expect(popup.getByText('Help add NextWave support: save a page sample')).toBeVisible();
+  await popup.getByLabel('What is on screen?').selectOption('after_accepted');
+  await popup.getByLabel(/Words to hide/).fill('Ravi Kumar, Ravi');
+  await popup.setViewportSize({ width: 360, height: 760 });
+  await shot(popup, '14-page-sample');
+  const [download] = await Promise.all([popup.waitForEvent('download'), popup.getByRole('button', { name: 'Save cleaned sample' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^konteycodey-sample-nextwave-after-accepted-\d{8}-\d{6}\.html$/);
+  await expect(popup.getByText(/Saved konteycodey-sample-nextwave.*Open it and search for your name/)).toBeVisible();
+  const html = readFileSync(await download.path(), 'utf8');
+
+  // Kept: page structure, question text, ids, option values, a note of what is missing.
+  expect(html).toContain('class="question-page"');
+  expect(html).toContain('data-question-id="0d4c6a2e-6c6b-4f0e-9a7d-3c2b1a0f9e8d"');
+  expect(html).toContain('Answer modulo 1000000007');
+  expect(html).toContain('<option value="PYTHON"');
+  expect(html).toContain('href="https://learning.ccbp.in/practice/next?q_id=42&amp;token=[hidden]"');
+  expect(html).toContain('Page: https://learning.ccbp.in/practice/question?q_id=42&s_id=[token]');
+  expect(html).toContain('Scenario: After an accepted (passed) submission');
+  expect(html).toContain('Open shadow roots not copied: 1');
+  expect(html).toContain('Frames not copied: https://learning.ccbp.in/editor?session=[hidden]');
+  // Removed: personal data, secrets, scripts, styles, images, typed values, handlers, comments.
+  for (const gone of ['Ravi', 'ravi@example.com', '9876543210', 's3cr3tvalue', 'csrf-123', 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8', '<script', '<style', '<link', '<iframe', 'avatar', 'typed text', 'my private draft', 'onclick', 'steal()', 'build abc', 'konteycodey-pill']) {
+    expect(html, `sample should not contain ${gone}`).not.toContain(gone);
+  }
+  expect(html).toContain('Hi [hidden] · [email] · [phone]');
+  expect(html).toContain('data-kc-removed="image"');
+  expect(html).toMatch(/<head><meta charset="utf-8">/);
+
+  // Exam and assessment pages are never copied.
+  await site.goto('https://learning.ccbp.in/assessment/123');
+  await popup.reload();
+  await popup.getByRole('button', { name: 'Save cleaned sample' }).click();
+  await expect(popup.getByText('This looks like an exam or assessment page, so konteyCodey will not copy it.')).toBeVisible();
+});
+
+test('study tools: a daily goal shows real progress in the popup and on the Overview', async ({ context, extensionId, dashboard }) => {
+  const settings = await dashboard('#/settings');
+  await expect(settings.getByRole('heading', { name: 'Daily goal and reminders' })).toBeVisible();
+  // Reminders are off until the user turns them on (and Chrome grants notifications).
+  await expect(settings.getByLabel(/Remind me once a day/)).not.toBeChecked();
+  await settings.getByLabel('Questions a day').fill('2');
+  await settings.getByLabel('Questions a day').press('Tab');
+  // Text the number field cannot read is a typo: it shows the error and keeps the goal of 2.
+  await settings.getByLabel('Questions a day').pressSequentially('e');
+  await settings.getByLabel('Questions a day').press('Tab');
+  await expect(settings.getByText(/A whole number from 1 to 50/)).toBeVisible();
+  await settings.reload();
+  await expect(settings.getByLabel('Questions a day')).toHaveValue('2');
+  await settings.getByLabel('Active minutes a day').fill('3');
+  await settings.getByLabel('Active minutes a day').press('Tab');
+  await expect(settings.getByText(/A whole number from 5 to 600/)).toBeVisible();
+  await settings.getByLabel('Active minutes a day').fill('');
+  await settings.getByLabel('Active minutes a day').press('Tab');
+
+  const add = async (title: string) => {
+    const page = await dashboard('#/capture');
+    await page.getByLabel('Title').fill(title);
+    await page.getByLabel('Subject').selectOption('dsa');
+    await page.getByRole('button', { name: 'Save question' }).first().click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await page.close();
+  };
+  await add('Valid Anagram');
+
+  const overview = await dashboard('#/overview');
+  const card = overview.getByRole('region', { name: 'Daily goal' });
+  await expect(card.getByText('2 questions a day', { exact: false })).toBeVisible();
+  await expect(card.getByRole('progressbar', { name: 'Questions today' })).toHaveAttribute('aria-valuenow', '1');
+  await expect(card.getByText('Not met yet today.', { exact: false })).toBeVisible();
+  await expect(card.getByText('Met on 0 of the last 7 days')).toBeVisible();
+
+  await add('Group Anagrams');
+  await overview.reload();
+  await expect(card.getByText('Met today.', { exact: false })).toBeVisible();
+  await expect(card.getByText('Met on 1 of the last 7 days')).toBeVisible();
+  await card.scrollIntoViewIfNeeded();
+  await shot(overview, '15-daily-goal');
+
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 360, height: 600 });
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  const strip = popup.getByRole('region', { name: 'Daily goal' });
+  await expect(strip.getByText('Daily goal met')).toBeVisible();
+  await expect(strip.getByRole('progressbar', { name: 'Questions' })).toHaveAttribute('aria-valuenow', '2');
+  await expect(strip.getByText('Practice streak:')).toContainText('1 day');
+  await shot(popup, '16-popup-goal');
+});
+
+test('first-run setup: opens on install, saves each choice, then a checklist tracks what is left', async ({ context, dashboard }) => {
+  // Installing the extension opens the setup page.
+  await expect.poll(() => context.pages().some((p) => p.url().endsWith('/dashboard.html#/welcome'))).toBe(true);
+
+  const page = await dashboard('#/welcome');
+  await expect(page.getByRole('heading', { name: 'Welcome to konteyCodey' })).toBeVisible();
+  await expect(page.getByText('never submits code', { exact: false })).toBeVisible();
+  await expect(page.getByText('No analytics and no tracking', { exact: false })).toBeVisible();
+  await shot(page, '17-welcome');
+  await page.getByRole('button', { name: 'Start setup' }).click();
+
+  await expect(page.getByRole('heading', { name: 'On question pages' })).toBeVisible();
+  await expect(page.getByLabel(/Time my practice automatically/)).toBeChecked();
+  await expect(page.getByLabel(/Ask me/)).toBeChecked();
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Your platform handles' })).toBeVisible();
+  await page.getByLabel('LeetCode username').fill('ravi kumar');
+  await expect(page.getByText('Handles have no spaces.')).toBeVisible();
+  await page.getByLabel('LeetCode username').fill('ravi_codes');
+  await page.getByLabel('LeetCode username').press('Tab');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Daily goal' })).toBeVisible();
+  await page.getByLabel('Questions a day').fill('3');
+  await page.getByLabel('Questions a day').press('Tab');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Last steps' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pin konteyCodey to the toolbar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Go to my dashboard' }).click();
+  await expect(page).toHaveURL(/#\/overview$/);
+
+  const checklist = page.getByRole('region', { name: 'Getting started' });
+  await expect(checklist).toBeVisible();
+  await expect(checklist.getByText('Add your LeetCode or Codeforces handle (done)')).toBeAttached();
+  await expect(checklist.getByText('Set a daily goal (done)')).toBeAttached();
+  await expect(checklist.getByText('Save your first question (to do)')).toBeAttached();
+  await expect(checklist.getByText('Run the one-minute setup')).toHaveCount(0);
+  await shot(page, '18-getting-started');
+
+  await checklist.getByRole('button', { name: 'Hide' }).click();
+  await expect(checklist).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Getting started' })).toHaveCount(0);
+
+  // The handle chosen during setup is the one the Import page uses.
+  const imports = await dashboard('#/import');
+  await expect(imports.getByLabel('Username')).toHaveValue('ravi_codes');
+});
+
+test('platform stats: shows what LeetCode and Codeforces report, with source and fetch time', async ({ context, dashboard }) => {
+  // Recorded responses (tests/fixtures), so the test never reaches the real platforms.
+  const fx = (name: string) => readFileSync(`tests/fixtures/${name}`, 'utf8');
+  await context.route('https://leetcode.com/graphql', (route) =>
+    route.request().postData()?.includes('konteyCodeyProfile')
+      ? route.fulfill({ contentType: 'application/json', body: fx('leetcode-profile.json') })
+      : route.fulfill({ status: 503, body: 'blocked in tests' }),
+  );
+  await context.route('https://codeforces.com/api/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('/user.info?handles=tourist')) return route.fulfill({ contentType: 'application/json', body: fx('codeforces-user-info.json') });
+    if (url.includes('/user.rating?handle=tourist')) return route.fulfill({ contentType: 'application/json', body: fx('codeforces-user-rating.json') });
+    return route.fulfill({ status: 503, body: 'blocked in tests' });
+  });
+
+  const page = await dashboard('#/stats');
+  await expect(page.getByRole('region', { name: 'LeetCode' })).toContainText('Add your LeetCode username');
+  await page.evaluate(() =>
+    (globalThis as unknown as { chrome: { storage: { local: { set: (v: object) => Promise<void> } } } }).chrome.storage.local.set({
+      'konteycodey.settings': { leetcodeUsername: 'example_user', codeforcesHandle: 'tourist' },
+    }),
+  );
+  await page.reload();
+
+  const lc = page.getByRole('region', { name: 'LeetCode' });
+  await expect(lc.getByRole('heading', { name: 'LeetCode · example_user' })).toBeVisible();
+  await expect(lc.getByText(/From LeetCode's public profile data .* fetched/)).toBeVisible();
+  await expect(lc.getByText('716', { exact: true })).toBeVisible();
+  await expect(lc.getByText('of 4,138 questions on LeetCode')).toBeVisible();
+  await expect(lc.getByRole('progressbar', { name: 'Hard' })).toHaveAttribute('aria-valuenow', '157');
+  await expect(lc.getByText('Top 0.9%')).toBeVisible();
+  await expect(lc.getByText('In your konteyCodey library: 0 LeetCode questions, 0 solved.')).toBeVisible();
+
+  const cf = page.getByRole('region', { name: 'Codeforces' });
+  await expect(cf.getByText('3,408')).toBeVisible({ timeout: 10_000 });
+  await expect(cf.getByText('legendary grandmaster')).toBeVisible();
+  await expect(cf.getByText('4,009')).toBeVisible();
+  // Personal fields Codeforces also returns are never shown or stored.
+  await expect(page.getByText('Example City')).toHaveCount(0);
+  await shot(page, '19-platform-stats');
+  await cf.getByRole('button', { name: 'Show table' }).click();
+  await expect(cf.getByRole('row')).toHaveCount(312);
+  await expect(cf.getByRole('cell', { name: 'Codeforces Beta Round 2', exact: true })).toBeVisible();
 });

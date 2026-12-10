@@ -2,7 +2,8 @@ import { handleContentMessage } from '../background/content-handlers';
 import { cachingFetch } from '../background/page-intel';
 import { makeClient, refreshContributions, runSync } from '../background/sync-runner';
 import { ExtensionMessageSchema } from '../core/messages';
-import { loadSettings } from '../core/settings';
+import { loadSettings, onSettingsChanged } from '../core/settings';
+import { catchUpReminder, REMINDER_ALARM, REMINDER_NOTIFICATION, runReminder, scheduleReminder } from '../background/reminders';
 import { pruneDrafts } from '../db/drafts';
 import { closeStaleSessions } from '../db/sessions';
 import { getConfig } from '../github/store';
@@ -23,10 +24,36 @@ export default defineBackground(() => {
   };
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === 'install') void openDashboard('#/overview');
+    if (reason === 'install') void openDashboard('#/welcome');
     void browser.alarms.create(SYNC_ALARM, { periodInMinutes: 15 });
     void browser.alarms.create(MAINTENANCE_ALARM, { periodInMinutes: 60 });
+    void loadSettings().then((s) => scheduleReminder(s));
   });
+  browser.runtime.onStartup.addListener(() => {
+    void catchUpReminder().catch((e) => console.warn('konteyCodey reminder:', e));
+  });
+
+  // Optional revision reminder: rescheduled whenever its settings or the
+  // notifications permission change.
+  onSettingsChanged((s) => void scheduleReminder(s));
+  let notificationClicks = false;
+  const listenForNotificationClicks = () => {
+    // chrome.notifications exists only while the optional permission is granted.
+    if (notificationClicks || !browser.notifications) return;
+    notificationClicks = true;
+    browser.notifications.onClicked.addListener((id) => {
+      if (id !== REMINDER_NOTIFICATION) return;
+      void browser.notifications.clear(id);
+      void openDashboard('#/overview');
+    });
+  };
+  listenForNotificationClicks();
+  const onPermissionsChanged = () => {
+    listenForNotificationClicks();
+    void loadSettings().then((s) => scheduleReminder(s));
+  };
+  browser.permissions.onAdded.addListener(onPermissionsChanged);
+  browser.permissions.onRemoved.addListener(onPermissionsChanged);
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === SYNC_ALARM) {
@@ -34,6 +61,10 @@ export default defineBackground(() => {
     } else if (alarm.name === MAINTENANCE_ALARM) {
       void closeStaleSessions();
       void pruneDrafts();
+    } else if (alarm.name === REMINDER_ALARM) {
+      void runReminder()
+        .catch(() => undefined)
+        .finally(() => loadSettings().then((s) => scheduleReminder(s)));
     }
   });
 
@@ -63,6 +94,7 @@ export default defineBackground(() => {
         // A change: let more edits arrive, then sync once.
         return respond(scheduleSync());
       }
+      if (msg.type === 'reminder.test') return respond(runReminder({ test: true }));
       if (msg.type === 'contributions.refresh') {
         return respond(
           getConfig().then((config) =>

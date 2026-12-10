@@ -4,14 +4,20 @@ import { formatDuration, formatLocalDateTime, isSameLocalDay } from '../core/for
 import { todayKey } from '../core/heatmap';
 import { revisionQueue } from '../core/insights';
 import type { TabMessage, TrackerStatus } from '../core/messages';
+import { parseHideWords, SAMPLE_SCENARIO_LABELS, SAMPLE_SCENARIOS, type SampleScenario } from '../core/page-sample';
+import { projectDocUrl } from '../core/project';
+import type { SampleResult } from '../content/page-sample';
 import { loadSettings } from '../core/settings';
+import { goalFromSettings, hasGoal, studySummary, type StudySummary } from '../core/study';
 import { languageName, STATUS_LABELS, type SubmissionStatus } from '../core/taxonomy';
 import { clock } from '../core/tracker';
+import { loadRecentActivity } from '../db/activity';
 import { db } from '../db/database';
 import { pageKeyFor } from '../platforms/page-key';
 import { detectFromUrl, PLATFORM_NAMES, type Detection } from '../platforms/registry';
 import { Badge, Button, Logo } from '../ui/components';
 import { requestSync } from '../ui/sync';
+import { GoalMeter } from '../ui/study';
 import { useGithub } from '../ui/useGithub';
 
 interface ActiveTab {
@@ -84,19 +90,15 @@ export function Popup() {
 
   const today = useLiveQuery(async () => {
     const now = new Date();
-    const [all, reviews, settings, sessions] = await Promise.all([
-      db.questions.toArray(),
-      db.reviews.toArray(),
-      loadSettings(),
-      db.activitySessions.where('lastSeenAt').aboveOrEqual(new Date(now.getTime() - 36 * 3600_000).toISOString()).toArray(),
-    ]);
     const t = todayKey();
+    const [{ input, allReviews }, settings] = await Promise.all([loadRecentActivity(t, STREAK_WINDOW_DAYS), loadSettings()]);
     return {
-      saved: all.filter((q) => isSameLocalDay(q.createdAt, now)).length,
-      solved: all.filter((q) => q.status === 'accepted' && isSameLocalDay(q.solvedAt, now)).length,
-      due: revisionQueue(all, reviews, t, settings.revisionIntervals).filter((p) => p.due <= t).length,
+      saved: input.questions.filter((q) => isSameLocalDay(q.createdAt, now)).length,
+      solved: input.questions.filter((q) => q.status === 'accepted' && isSameLocalDay(q.solvedAt, now)).length,
+      due: revisionQueue(input.questions, allReviews, t, settings.revisionIntervals).filter((p) => p.due <= t).length,
       // Tracker estimate for sessions that started today (local time).
-      activeSeconds: sessions.filter((s) => isSameLocalDay(s.startedAt, now)).reduce((n, s) => n + s.activeSeconds, 0),
+      activeSeconds: input.sessions.filter((s) => isSameLocalDay(s.startedAt, now)).reduce((n, s) => n + s.activeSeconds, 0),
+      study: studySummary(input, goalFromSettings(settings), t, STREAK_WINDOW_DAYS),
     };
   }, []);
 
@@ -222,6 +224,8 @@ export function Popup() {
                 Save this question
               </Button>
             )}
+
+            <SampleSaver tabId={tab.id} platformName={PLATFORM_NAMES[supported.platformId]} open={supported.platformId === 'nextwave'} />
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -239,6 +243,8 @@ export function Popup() {
         <Mini label="Coding today" value={today ? formatDuration(today.activeSeconds) : undefined} title="Active time the tracker estimated today" />
         <Mini label="Due to revise" value={today?.due} onClick={() => openDashboard('#/analytics')} />
       </section>
+
+      {today && <GoalStrip study={today.study} />}
 
       <section className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface text-xs">
         <Row
@@ -277,6 +283,115 @@ export function Popup() {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Saves a cleaned copy of the page (src/core/page-sample.ts) to the user's
+ * computer, so they can share real page structure with whoever builds
+ * support for the site. Nothing is uploaded.
+ */
+function SampleSaver({ tabId, platformName, open }: { tabId: number | null; platformName: string; open: boolean }) {
+  const [scenario, setScenario] = useState<SampleScenario>('question_before_submit');
+  const [hide, setHide] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setNote(null);
+    const r = await toTab<SampleResult>(tabId, { type: 'sample.build', scenario, hideWords: parseHideWords(hide) });
+    setBusy(false);
+    if (!r) return setNote({ text: 'Reload the page, then try again.', ok: false });
+    if (!r.ok) return setNote({ text: r.error, ok: false });
+    const url = URL.createObjectURL(new Blob([r.html], { type: 'text/html' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = r.fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    setNote({ text: `Saved ${r.fileName} (${Math.max(1, Math.round(r.stats.bytes / 1024))} KB) to your Downloads. Open it and search for your name before you share it.`, ok: true });
+  }
+
+  return (
+    <details open={open} className="rounded-md border border-border px-2.5 py-2 text-xs">
+      <summary className="cursor-pointer font-medium text-text">Help add {platformName} support: save a page sample</summary>
+      <div className="mt-2 flex flex-col gap-2 text-muted">
+        <p>
+          Saves a cleaned copy of this page to your computer. Scripts, images, form values, e-mails, phone numbers and tokens are removed. Nothing is
+          sent anywhere.{' '}
+          <a className="text-accent hover:underline" href={projectDocUrl('docs/page-samples.md')} target="_blank" rel="noreferrer">
+            How to share it
+          </a>
+        </p>
+        <label className="flex flex-col gap-1">
+          <span>What is on screen?</span>
+          <select
+            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-text"
+            value={scenario}
+            onChange={(e) => setScenario(e.target.value as SampleScenario)}
+          >
+            {SAMPLE_SCENARIOS.map((s) => (
+              <option key={s} value={s}>
+                {SAMPLE_SCENARIO_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span>Words to hide (your name, roll number), separated by commas</span>
+          <input
+            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-text"
+            value={hide}
+            onChange={(e) => setHide(e.target.value)}
+            placeholder="e.g. Your Name, 21XX1A0501"
+            autoComplete="off"
+          />
+        </label>
+        <Button size="sm" onClick={save} disabled={busy || tabId === null}>
+          {busy ? 'Cleaning…' : 'Save cleaned sample'}
+        </Button>
+        {note && (
+          <p role="status" className={note.ok ? 'text-text' : 'text-danger'}>
+            {note.text}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** The popup reads this many days of records; longer streaks show as "N+". */
+const STREAK_WINDOW_DAYS = 120;
+
+function GoalStrip({ study }: { study: StudySummary }) {
+  const { goal, today } = study;
+  const streak = `${study.streak.current}${study.capped.streak ? '+' : ''} day${study.streak.current === 1 ? '' : 's'}`;
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs" aria-label="Daily goal">
+      {hasGoal(goal) ? (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{today.met ? 'Daily goal met' : 'Daily goal'}</span>
+            <span className="text-muted">
+              Met {study.metThisWeek} of the last 7 days
+            </span>
+          </div>
+          {goal.questions !== null && <GoalMeter label="Questions" value={today.practised} target={goal.questions} />}
+          {goal.minutes !== null && <GoalMeter label="Active minutes" value={today.activeMinutes} target={goal.minutes} />}
+        </>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted">No daily goal set.</span>
+          <button type="button" className="text-accent hover:underline" onClick={() => openDashboard('#/settings')}>
+            Set a goal
+          </button>
+        </div>
+      )}
+      <div className="text-muted" title="Days in a row with any recorded practice">
+        Practice streak: <span className="font-medium text-text tabular-nums">{streak}</span>
+      </div>
+    </section>
   );
 }
 

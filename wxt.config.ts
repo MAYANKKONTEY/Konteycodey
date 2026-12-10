@@ -1,5 +1,8 @@
 import { defineConfig } from 'wxt';
 import tailwindcss from '@tailwindcss/vite';
+import path from 'node:path';
+
+import { thirdPartyNotices } from './build-tools/notices';
 
 import { GITHUB_HOST_PERMISSIONS, PLATFORM_HOST_PERMISSIONS } from './src/platforms/hosts';
 
@@ -10,7 +13,16 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   vite: () => ({
     plugins: [tailwindcss()],
+    // KC_SOURCEMAP=1 adds source maps, to see what a built file contains (never in releases).
+    build: { sourcemap: process.env.KC_SOURCEMAP === '1' },
   }),
+  hooks: {
+    // Every copy of the extension carries its license and the bundled libraries' licenses.
+    'build:publicAssets': (wxt, files) => {
+      files.push({ absoluteSrc: path.join(wxt.config.root, 'LICENSE'), relativeDest: 'LICENSE.txt' });
+      files.push({ contents: thirdPartyNotices(wxt.config.root), relativeDest: 'THIRD_PARTY_NOTICES.txt' });
+    },
+  },
   manifest: {
     name: 'konteyCodey',
     short_name: 'konteyCodey',
@@ -25,6 +37,8 @@ export default defineConfig({
     host_permissions: PLATFORM_HOST_PERMISSIONS,
     // GitHub access is requested when the user connects, not at install.
     optional_host_permissions: GITHUB_HOST_PERMISSIONS,
+    // Asked for only when the user turns on revision reminders in Settings.
+    optional_permissions: ['notifications'],
     action: { default_title: 'konteyCodey' },
   },
 });

@@ -23,3 +23,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run zip
+      - name: Size budgets
+        run: node build-tools/size-report.mjs --check

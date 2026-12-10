@@ -3,11 +3,15 @@
  * `user.status?handle=` returns a user's submissions, newest first, with
  * verdict, language, time and the problem's name, rating and tags.
  * Verified 2026-12-08. Fixture: tests/fixtures/codeforces-user-status.json.
+ * `user.info` and `user.rating` answer anonymously; an unknown handle gives
+ * HTTP 400 with `status: FAILED` and a comment. Verified 2026-12-09.
+ * Fixtures: tests/fixtures/codeforces-user-info.json, codeforces-user-rating.json.
  * Codeforces asks for at most one request every two seconds.
  */
 import { z } from 'zod';
+import type { CodeforcesProfile, RatingChange } from '../../core/platform-stats';
 import type { SubmissionStatus } from '../../core/taxonomy';
-import { getJson, PlatformApiError, type FetchLike } from './http';
+import { getJson, PlatformApiError, sleep, type FetchLike } from './http';
 
 const Submission = z.object({
   id: z.number(),
@@ -119,4 +123,70 @@ export function groupByProblem(subs: readonly CodeforcesSubmission[]): Codeforce
   }
   for (const g of groups.values()) g.submissions.sort((a, b) => a.creationTimeSeconds - b.creationTimeSeconds);
   return [...groups.values()];
+}
+
+// ---------------------------------------------------------------------------
+// Profile stats (Platform stats page). user.info also returns names, city,
+// organisation and photos; only the rating fields are kept.
+// ---------------------------------------------------------------------------
+
+const UserInfo = z.object({
+  handle: z.string(),
+  rating: z.number().int().optional(),
+  maxRating: z.number().int().optional(),
+  rank: z.string().optional(),
+  maxRank: z.string().optional(),
+});
+const InfoResponse = z.object({ status: z.string(), comment: z.string().optional(), result: z.array(UserInfo).optional() });
+const RatingChangeSchema = z.object({
+  contestId: z.number().int(),
+  contestName: z.string(),
+  rank: z.number().int(),
+  ratingUpdateTimeSeconds: z.number().int(),
+  oldRating: z.number().int(),
+  newRating: z.number().int(),
+});
+const RatingResponse = z.object({ status: z.string(), comment: z.string().optional(), result: z.array(RatingChangeSchema).optional() });
+
+function okResult<T>(parsed: { success: true; data: { status: string; comment?: string; result?: T } } | { success: false }): T {
+  if (!parsed.success) throw new PlatformApiError('Unexpected response from Codeforces');
+  if (parsed.data.status !== 'OK' || !parsed.data.result) throw new PlatformApiError(parsed.data.comment ?? 'Codeforces returned an error');
+  return parsed.data.result;
+}
+
+export function parseCodeforcesProfile(infoJson: unknown, ratingJson: unknown): CodeforcesProfile {
+  const [user] = okResult(InfoResponse.safeParse(infoJson));
+  if (!user) throw new PlatformApiError('Codeforces returned no user');
+  const history: RatingChange[] = okResult(RatingResponse.safeParse(ratingJson))
+    .map((r) => ({
+      contestId: r.contestId,
+      contestName: r.contestName,
+      at: new Date(r.ratingUpdateTimeSeconds * 1000).toISOString(),
+      rank: r.rank,
+      oldRating: r.oldRating,
+      newRating: r.newRating,
+    }))
+    .sort((a, b) => a.at.localeCompare(b.at));
+  return {
+    kind: 'codeforces',
+    handle: user.handle,
+    rating: user.rating ?? null,
+    maxRating: user.maxRating ?? null,
+    rank: user.rank ?? null,
+    maxRank: user.maxRank ?? null,
+    history,
+  };
+}
+
+export async function fetchCodeforcesProfile(handle: string, fetchImpl: FetchLike, pause = sleep): Promise<CodeforcesProfile> {
+  const h = encodeURIComponent(handle.trim());
+  try {
+    const info = await getJson(fetchImpl, `https://codeforces.com/api/user.info?handles=${h}`);
+    await pause(2000); // Codeforces' limit: one request every two seconds.
+    const rating = await getJson(fetchImpl, `https://codeforces.com/api/user.rating?handle=${h}`);
+    return parseCodeforcesProfile(info, rating);
+  } catch (e) {
+    if (e instanceof PlatformApiError && e.status === 400) throw new PlatformApiError(`Codeforces could not find the handle “${handle.trim()}”.`, 400);
+    throw e;
+  }
 }

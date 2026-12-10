@@ -1,6 +1,6 @@
 import { useId, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from 'react';
 import type { Provenance } from '../core/model';
-import { PROVENANCE_LABELS } from '../core/model';
+import { PROVENANCE_LABELS } from '../core/vocab';
 import type { NormalizedDifficulty, SubmissionStatus } from '../core/taxonomy';
 import { DIFFICULTY_LABELS, STATUS_LABELS } from '../core/taxonomy';
 import logoUrl from '../assets/logo.png';
@@ -155,8 +155,12 @@ export function StatusBadge({ status }: { status: SubmissionStatus }) {
   return <Badge tone={tone}>{STATUS_LABELS[status]}</Badge>;
 }
 
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx('rounded-lg border border-border bg-surface', className)}>{children}</section>;
+export function Card({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
+  return (
+    <section aria-label={label} className={cx('rounded-lg border border-border bg-surface', className)}>
+      {children}
+    </section>
+  );
 }
 
 export function SectionTitle({ children, description }: { children: ReactNode; description?: ReactNode }) {
@@ -296,7 +300,7 @@ export function Segmented<K extends string>({
   onChange: (k: K) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-md border border-border p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex max-w-full flex-wrap rounded-md border border-border p-0.5">
       {(Object.keys(options) as K[]).map((k) => (
         <button
           key={k}

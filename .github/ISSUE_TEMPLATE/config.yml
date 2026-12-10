@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/MAYANKKONTEY/Konteycodey/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue.
+  - name: How to save and share page samples
+    url: https://github.com/MAYANKKONTEY/Konteycodey/blob/main/docs/page-samples.md
+    about: Cleaned page copies that help add platform support. Share them privately.

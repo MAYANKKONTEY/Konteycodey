@@ -5,12 +5,13 @@ import { AI_EFFORTS, AI_EFFORT_LABELS, AI_MODELS, aiModel } from '../../core/ai'
 import { ANALYTICS_CADENCES, DEFAULT_REVISION_INTERVALS, type Settings } from '../../core/settings';
 import { checkAiKey, deleteAiKey, getAiKey, saveAiKey } from '../../ai/client';
 import { DIFFICULTY_LABELS, LANGUAGES, NORMALIZED_DIFFICULTIES, SUBJECTS } from '../../core/taxonomy';
-import { deleteAllData, exportBackup, importBackup, type ImportResult } from '../../db/backup';
+import { deleteEverything, exportBackup, importBackup, type ImportResult } from '../../db/backup';
 import { db } from '../../db/database';
 import { Button, Card, Field, Input, SectionTitle, Select } from '../../ui/components';
 import { downloadJson, downloadText, timestampForFilename } from '../../ui/download';
 import { href } from '../../ui/router';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../ui/theme';
+import { GoalFields, ReminderFields } from '../../ui/study';
 import { useSettings } from '../../ui/useSettings';
 
 const CADENCE_LABELS: Record<Settings['analyticsCadence'], string> = {
@@ -42,6 +43,7 @@ export function SettingsPage() {
 
   async function onExport() {
     downloadJson(`konteycodey-backup-${timestampForFilename()}.json`, await exportBackup());
+    void save({ lastBackupAt: new Date().toISOString() });
   }
 
   async function onExportCsv() {
@@ -66,7 +68,7 @@ export function SettingsPage() {
   }
 
   async function onDeleteAll() {
-    await deleteAllData();
+    await deleteEverything();
     setConfirmText('');
     setDeleted(true);
   }
@@ -106,6 +108,18 @@ export function SettingsPage() {
                 }}
               />
             </Field>
+          </div>
+        </Card>
+      )}
+
+      {settings && (
+        <Card className="p-5">
+          <SectionTitle description="Set a target for each day. Progress shows in the toolbar popup and on the Overview, counted from what you record.">
+            Daily goal and reminders
+          </SectionTitle>
+          <div className="flex flex-col gap-5">
+            <GoalFields settings={settings} save={save} />
+            <ReminderFields settings={settings} save={save} />
           </div>
         </Card>
       )}
@@ -294,7 +308,7 @@ export function SettingsPage() {
       </Card>
 
       <Card className="border-danger/40 p-5">
-        <SectionTitle description="Permanently removes every question, solution and note from this browser.">Delete local data</SectionTitle>
+        <SectionTitle description="Permanently removes every question, solution and note from this browser, the GitHub connection, the AI key and your settings (handles, goal, reminders).">Delete local data</SectionTitle>
         {deleted ? (
           <p className="text-sm text-muted">All local data was deleted.</p>
         ) : (

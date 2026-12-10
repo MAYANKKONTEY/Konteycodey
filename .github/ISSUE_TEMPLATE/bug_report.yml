@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in konteyCodey does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not paste tokens, API keys, page samples or anything personal here: issues are public.
+  - type: input
+    id: version
+    attributes:
+      label: konteyCodey version
+      description: Shown on chrome://extensions under konteyCodey.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - NextWave page
+        - LeetCode page
+        - HackerRank page
+        - CodeChef page
+        - Codeforces page
+        - Popup
+        - Dashboard
+        - GitHub sync
+        - AI assistant
+        - Install or update
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 143 on Windows 11
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or error text
+      description: Crop out your name, e-mail and anything personal.

@@ -31,6 +31,8 @@ Upload `.output/konteycodey-<version>-chrome.zip`. Bump `version` in `package.js
 > • Submission results from the platforms' public data (Codeforces: every verdict; LeetCode: accepted), and imports of your public history.
 > • Learning notes with guided prompts: what went wrong, why the first approach failed, the correct approach, what you learned.
 > • Dashboards: activity calendar, breakdowns by platform, subject, topic, language and difficulty, weak and strong topics, recurring mistakes, and a spaced-revision queue.
+> • A daily goal (questions or active minutes) with progress in the toolbar, your last seven days, and an optional once-a-day reminder when revisions are due.
+> • Platform stats: what LeetCode and Codeforces report about your public profile (solved by difficulty, contest rating, rating history), labelled with where each number came from.
 > • Optional GitHub sync: one meaningful commit per change to a repository you choose, plus analytics files and a portfolio README. The contribution dashboard shows which commits count on your GitHub graph and why.
 > • Optional AI assistant with your own Anthropic API key: explain or review your solution, suggest an optimized version, write a weekly review. Off by default; every answer is labelled AI-generated.
 >
@@ -56,9 +58,10 @@ Upload `.output/konteycodey-<version>-chrome.zip`. Bump `version` in `package.js
 |---|---|
 | `storage` | Saves non-secret preferences (tracking on/off, inactivity threshold) that the content script on question pages must read. |
 | `unlimitedStorage` | The question library, code and notes are stored locally in IndexedDB; this keeps the browser from evicting it. |
-| `alarms` | Runs the GitHub sync shortly after a change and every 15 minutes (retrying after a failure or offline period), and hourly local clean-up: closes stale time-tracking sessions and removes old capture drafts. |
+| `alarms` | Runs the GitHub sync shortly after a change and every 15 minutes (retrying after a failure or offline period), hourly local clean-up (closes stale time-tracking sessions and removes old capture drafts), and the optional daily revision reminder. |
 | Host `https://learning.ccbp.in/*`, `https://leetcode.com/*`, `https://www.hackerrank.com/*`, `https://www.codechef.com/*`, `https://codeforces.com/*` | The content script detects question pages and measures active time there; the popup reads the tab URL/title only on these sites; public question details and submission results are fetched from these platforms. |
 | Optional host `https://api.github.com/*`, `https://github.com/*` | Requested only when the user connects GitHub, to commit to the repository the user chooses and to sign in with GitHub's device flow. |
+| Optional `notifications` | Requested only when the user turns on revision reminders in Settings: at most one notification a day, at the hour the user picks, when revisions are due or the daily goal is not met. Removed again when reminders are turned off. |
 
 **Remote code**: No. All code is in the package. The optional AI assistant calls Anthropic's HTTPS API for text answers; it does not load or run code from the network.
 

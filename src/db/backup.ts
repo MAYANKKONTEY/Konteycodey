@@ -9,6 +9,7 @@
  * optional AI assistant were added later as an optional list, so older
  * version 2 files still import unchanged.
  */
+import { REMINDER_ALARM } from '../core/study';
 import { z } from 'zod';
 import { AiResultSchema } from '../core/ai';
 import {
@@ -192,7 +193,25 @@ export async function importBackup(raw: unknown): Promise<ImportResult> {
   return { ok: true, report };
 }
 
-/** Irreversibly deletes every local record, including the GitHub connection. */
+/** Irreversibly deletes every IndexedDB record, including the GitHub connection and the AI key. */
 export async function deleteAllData(): Promise<void> {
   await Promise.all(db.tables.map((t) => t.clear()));
+}
+
+/**
+ * Settings → Delete everything: every IndexedDB record, plus what lives in
+ * chrome.storage.local (settings with your platform handles, daily goal and
+ * reminder choices, the reminder's last-shown date). Removing the settings
+ * turns reminders off, which clears the reminder alarm; the optional
+ * notifications permission is given back as well.
+ */
+export async function deleteEverything(): Promise<void> {
+  await deleteAllData();
+  await browser.storage.local.clear();
+  await browser.alarms.clear(REMINDER_ALARM);
+  try {
+    if (await browser.permissions.contains({ permissions: ['notifications'] })) await browser.permissions.remove({ permissions: ['notifications'] });
+  } catch {
+    // Nothing to give back, or Chrome refused: the reminder stays off either way.
+  }
 }

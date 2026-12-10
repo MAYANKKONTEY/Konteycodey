@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest something new for konteyCodey.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or goal, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Project rules
+      description: konteyCodey keeps a trustworthy record (see CONTRIBUTING.md).
+      options:
+        - label: This does not need konteyCodey to act on a platform for me, track me, or show numbers it cannot verify.
+          required: true

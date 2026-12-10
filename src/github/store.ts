@@ -3,7 +3,7 @@
  * table; tokens live in the `secrets` table. Both are in the extension's own
  * IndexedDB, which content scripts cannot read.
  */
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { db } from '../db/database';
 
 export const GithubConfigSchema = z.object({
@@ -21,31 +21,31 @@ export const GithubConfigSchema = z.object({
   syncDescriptions: z.boolean(),
   authMethod: z.enum(['pat', 'device']),
   /** Public client ID of the user's GitHub App (device flow only). */
-  clientId: z.string().nullable(),
+  clientId: z.nullable(z.string()),
   connectedAt: z.string(),
 });
 export type GithubConfig = z.infer<typeof GithubConfigSchema>;
 
 export const GithubTokenSchema = z.object({
-  accessToken: z.string().min(1),
+  accessToken: z.string().check(z.minLength(1)),
   /** Epoch ms; null for tokens that do not expire (personal access tokens). */
-  expiresAt: z.number().nullable(),
-  refreshToken: z.string().nullable(),
-  refreshExpiresAt: z.number().nullable(),
+  expiresAt: z.nullable(z.number()),
+  refreshToken: z.nullable(z.string()),
+  refreshExpiresAt: z.nullable(z.number()),
 });
 export type GithubToken = z.infer<typeof GithubTokenSchema>;
 
 export const SyncStatusSchema = z.object({
   running: z.boolean(),
-  lastRunAt: z.string().nullable(),
-  lastSuccessAt: z.string().nullable(),
-  lastError: z.string().nullable(),
+  lastRunAt: z.nullable(z.string()),
+  lastSuccessAt: z.nullable(z.string()),
+  lastError: z.nullable(z.string()),
   /** The connection needs the user's attention (token expired or revoked). */
   needsReconnect: z.boolean(),
-  rateLimitRemaining: z.number().nullable(),
-  pausedUntil: z.number().nullable(),
-  lastAnalyticsAt: z.string().nullable(),
-  lastContributionsAt: z.string().nullable(),
+  rateLimitRemaining: z.nullable(z.number()),
+  pausedUntil: z.nullable(z.number()),
+  lastAnalyticsAt: z.nullable(z.string()),
+  lastContributionsAt: z.nullable(z.string()),
 });
 export type SyncStatus = z.infer<typeof SyncStatusSchema>;
 

@@ -2,7 +2,9 @@
   "name": "konteycodey",
   "description": "Personal coding intelligence: capture, organize and analyze your coding practice.",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
+  "license": "MIT",
+  "repository": "github:MAYANKKONTEY/Konteycodey",
   "type": "module",
   "scripts": {
     "dev": "wxt",
@@ -13,7 +15,8 @@
     "test:watch": "vitest",
     "test:e2e": "wxt build && playwright test",
     "postinstall": "wxt prepare",
-    "test:live": "vitest run -c vitest.live.config.ts"
+    "test:live": "vitest run -c vitest.live.config.ts",
+    "size": "wxt build && node build-tools/size-report.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

@@ -9,5 +9,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vitest/globals", "node"]
   },
-  "include": [".wxt/wxt.d.ts", "src", "tests", "*.config.ts"]
+  "include": [".wxt/wxt.d.ts", "src", "tests", "build-tools", "*.config.ts"]
 }
