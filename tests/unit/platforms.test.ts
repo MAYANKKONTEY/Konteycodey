@@ -99,8 +99,22 @@ describe('CodeChef URLs', () => {
   });
 });
 
-describe('NextWave URLs (structure not yet verified)', () => {
-  it('detects the platform but does not invent a question ID', () => {
+describe('NextWave URLs', () => {
+  it('recognises /question/{uuid} as a question page', () => {
+    const d = detectFromUrl('https://learning.ccbp.in/question/EDAF00DD-0492-40c6-a93b-7a72e8445ad2/?utm_source=x#frag')!;
+    expect(d.platformId).toBe('nextwave');
+    expect(d.isQuestionPage).toBe(true);
+    expect(d.platformQuestionId).toBe('edaf00dd-0492-40c6-a93b-7a72e8445ad2');
+    expect(d.canonicalUrl).toBe('https://learning.ccbp.in/question/edaf00dd-0492-40c6-a93b-7a72e8445ad2');
+  });
+
+  it('does not treat a non-uuid /question/ path as a question page', () => {
+    const d = detectFromUrl('https://learning.ccbp.in/question/list')!;
+    expect(d.isQuestionPage).toBe(false);
+    expect(d.platformQuestionId).toBeNull();
+  });
+
+  it('does not invent a question ID on other pages', () => {
     const d = detectFromUrl('https://learning.ccbp.in/some/path?id=abc&utm_source=x#frag')!;
     expect(d.platformId).toBe('nextwave');
     expect(d.isQuestionPage).toBe(false);
