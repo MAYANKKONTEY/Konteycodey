@@ -335,7 +335,7 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
                           <a href={href(`/q/${q.id}`)} className="block truncate font-medium text-text" onClick={(e) => e.stopPropagation()}>
                             {q.title}
                           </a>
-                          {q.platformQuestionId && <div className="truncate font-mono text-[11px] text-subtle">{q.platformQuestionId}</div>}
+                          {q.platformQuestionId && !isOpaqueId(q.platformQuestionId) && <div className="truncate font-mono text-[11px] text-subtle">{q.platformQuestionId}</div>}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-muted">{platformLabel(q)}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-muted">{subjectName(q.subject)}</td>
@@ -405,3 +405,6 @@ function FilterSelect({
     </Select>
   );
 }
+
+/** IDs such as NextWave's UUIDs mean nothing to read in a list; they stay on the question's own page and in search. */
+const isOpaqueId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);

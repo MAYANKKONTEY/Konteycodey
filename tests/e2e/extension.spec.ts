@@ -75,6 +75,8 @@ test('manual capture → detail → duplicate detection → search → persisten
   await expect(page.getByText('Question saved to your library.')).toBeVisible();
   await expect(page.getByText('25m')).toBeVisible();
   await expect(page.locator('pre code')).toHaveText(TWO_SUM_CODE, { useInnerText: false });
+  // Code is shown character for character: no font ligatures turning "!=" into "≠".
+  expect(await page.locator('pre code').evaluate((el) => getComputedStyle(el).fontVariantLigatures)).toBe('none');
   await expect(page.getByText('Written by you')).toBeVisible();
   // Notes render as Markdown (text nodes only), in the order of the prompts.
   await expect(page.locator('strong', { hasText: 'hash map' })).toBeVisible();

@@ -13,6 +13,7 @@ import { languageName, STATUS_LABELS, type SubmissionStatus } from '../core/taxo
 import { clock } from '../core/tracker';
 import { loadRecentActivity } from '../db/activity';
 import { db } from '../db/database';
+import { questionForKey } from '../db/lookup';
 import { pageKeyFor } from '../platforms/page-key';
 import { detectFromUrl, PLATFORM_NAMES, type Detection } from '../platforms/registry';
 import { Badge, Button, Logo } from '../ui/components';
@@ -85,7 +86,7 @@ export function Popup() {
 
   const existing = useLiveQuery(async () => {
     if (!supported) return null;
-    return (await db.questions.where('dedupeKey').equals(pageKeyFor(supported)).first()) ?? null;
+    return (await questionForKey(pageKeyFor(supported))) ?? null;
   }, [supported?.canonicalUrl, supported?.platformQuestionId]);
 
   const today = useLiveQuery(async () => {
@@ -97,7 +98,11 @@ export function Popup() {
       solved: input.questions.filter((q) => q.status === 'accepted' && isSameLocalDay(q.solvedAt, now)).length,
       due: revisionQueue(input.questions, allReviews, t, settings.revisionIntervals).filter((p) => p.due <= t).length,
       // Tracker estimate for sessions that started today (local time).
-      activeSeconds: input.sessions.filter((s) => isSameLocalDay(s.startedAt, now)).reduce((n, s) => n + s.activeSeconds, 0),
+      // null when the tracker recorded nothing today: unknown, not zero (questions may have been added by hand).
+      activeSeconds: (() => {
+        const todays = input.sessions.filter((s) => isSameLocalDay(s.startedAt, now));
+        return todays.length ? todays.reduce((n, s) => n + s.activeSeconds, 0) : null;
+      })(),
       study: studySummary(input, goalFromSettings(settings), t, STREAK_WINDOW_DAYS),
     };
   }, []);
@@ -240,7 +245,7 @@ export function Popup() {
       <section className="grid grid-cols-4 gap-2" aria-label="Today">
         <Mini label="Saved today" value={today?.saved} />
         <Mini label="Solved today" value={today?.solved} />
-        <Mini label="Coding today" value={today ? formatDuration(today.activeSeconds) : undefined} title="Active time the tracker estimated today" />
+        <Mini label="Coding today" value={today ? (today.activeSeconds === null ? '—' : formatDuration(today.activeSeconds)) : undefined} title="Active time the tracker estimated today; — when it recorded nothing" />
         <Mini label="Due to revise" value={today?.due} onClick={() => openDashboard('#/analytics')} />
       </section>
 

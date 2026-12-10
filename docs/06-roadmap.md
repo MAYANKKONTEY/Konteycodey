@@ -4,7 +4,7 @@ Phase 0 deliverables 7 (MVP implementation plan) and 10 (first milestone), the P
 
 ## Phases
 
-Status on 2026-12-10 (0.3.0): 258 unit tests and 14 end-to-end tests (Chromium, built extension) pass, including a layout check of every dashboard page in both themes at desktop and phone width.
+Status on 2026-12-10 (0.3.0): 263 unit tests and 14 end-to-end tests (Chromium, built extension) pass, including a layout check of every dashboard page in both themes at desktop and phone width.
 
 | Phase | Deliverable | Status |
 |---|---|---|

@@ -92,4 +92,14 @@
   button {
     font: inherit;
   }
+  /* Code is shown character for character: fonts such as JetBrains Mono
+     would otherwise draw "!=" as "≠" and "->" as "→". */
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-variant-ligatures: none;
+    font-feature-settings: 'liga' 0, 'calt' 0;
+  }
 }

@@ -12,6 +12,7 @@ import type { PageCapture } from '../core/messages';
 import type { Provenance, Question, TrackedField } from '../core/model';
 import { loadSettings, type CaptureMode, type Settings } from '../core/settings';
 import { db } from '../db/database';
+import { questionForKey } from '../db/lookup';
 import { createDraft } from '../db/drafts';
 import { createQuestion, DuplicateQuestionError, patchQuestion, recordAttempts, type NewAttempt } from '../db/questions';
 import type { FetchLike } from '../platforms/api/http';
@@ -74,7 +75,7 @@ async function metadataFor(d: Detection, url: string, deps: IntelDeps): Promise<
 }
 
 function savedFor(d: Detection): Promise<Question | undefined> {
-  return db.questions.where('dedupeKey').equals(pageKeyFor(d)).first();
+  return questionForKey(pageKeyFor(d));
 }
 
 // ---------------------------------------------------------------------------
