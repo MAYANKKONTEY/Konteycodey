@@ -4,7 +4,7 @@ import { expect, test } from './fixtures';
 const TWO_SUM_CODE = 'class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        for i, n in enumerate(nums):\n            if target - n in seen:\n                return [seen[target - n], i]\n            seen[n] = i\n    \n';
 
 const shot = async (page: import('@playwright/test').Page, name: string) => {
-  if (process.env.SCREENSHOTS) await page.screenshot({ path: `docs/screenshots/${name}.png`, fullPage: false });
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `docs/screenshots/${name}.png`, fullPage: false, animations: 'disabled' });
 };
 
 test('manifest requests only the minimum permissions', async ({ context, extensionId }) => {
@@ -17,11 +17,12 @@ test('manifest requests only the minimum permissions', async ({ context, extensi
   expect(manifest.host_permissions.every((h: string) => h.startsWith('https://'))).toBe(true);
   // GitHub access is optional: requested only when the user connects.
   expect(manifest.host_permissions.some((h: string) => h.includes('github'))).toBe(false);
-  expect(manifest.optional_host_permissions).toEqual(['https://api.github.com/*', 'https://github.com/*']);
+  // AI addresses: requested one host at a time, from a click, only for a local server or a custom address.
+  expect(manifest.optional_host_permissions).toEqual(['https://api.github.com/*', 'https://github.com/*', 'http://localhost/*', 'http://127.0.0.1/*', 'https://*/*']);
   // Notifications only when the user turns on revision reminders.
   expect(manifest.optional_permissions).toEqual(['notifications']);
-  // The optional AI assistant needs no permission: Anthropic's API allows browser origins.
-  expect(JSON.stringify(manifest)).not.toContain('anthropic');
+  // The built-in AI providers need no permission: their APIs allow extension origins.
+  for (const host of ['anthropic', 'groq', 'googleapis', 'openrouter']) expect(JSON.stringify(manifest)).not.toContain(host);
   // Content scripts run only on the supported platforms.
   for (const cs of manifest.content_scripts) {
     expect(cs.matches.every((m: string) => manifest.host_permissions.includes(m))).toBe(true);
@@ -81,7 +82,7 @@ test('manual capture → detail → duplicate detection → search → persisten
   // Notes render as Markdown (text nodes only), in the order of the prompts.
   await expect(page.locator('strong', { hasText: 'hash map' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'store each value' })).toBeVisible();
-  await expect(page.getByText('Yes, on my own')).toBeVisible();
+  await expect(page.getByText('Yes, on my own', { exact: true })).toBeVisible();
   await expect(page.getByText('Complement lookup').first()).toBeVisible();
 
   // Add a revision; the original submission must stay unchanged and first.
@@ -106,6 +107,7 @@ test('manual capture → detail → duplicate detection → search → persisten
 
   // A second question (fresh form via the sidebar), then search and filters.
   await page.goto(page.url().split('#')[0] + '#/questions');
+  await expect(page.getByRole('heading', { name: 'All questions', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'New question' }).click();
   await expect(page.getByLabel('Question URL')).toHaveValue('');
   await page.getByLabel('Title').fill('Employee Salaries');
@@ -362,6 +364,8 @@ test('optional AI assistant: off by default, previews the request, labels the an
   // Turn it on and save a key.
   await page.goto(page.url().split('#')[0] + '#/settings');
   await page.getByLabel(/Turn on the AI assistant/).check();
+  await expect(page.getByLabel('Provider')).toHaveValue('groq');
+  await page.getByLabel('Provider').selectOption('anthropic');
   await page.getByLabel('Anthropic API key').fill('sk-ant-e2e-0000');
   await page.getByRole('button', { name: 'Save key' }).click();
   await expect(page.getByText('API key saved (ends in')).toBeVisible();
@@ -409,6 +413,87 @@ test('optional AI assistant: off by default, previews the request, labels the an
   await page.getByText('Preview exactly what will be sent').click();
   await expect(page.locator('details pre').nth(1)).toContainText('"thisWeek"');
   await expect(page.locator('details pre').nth(1)).not.toContainText('Two Sum');
+});
+
+test('free AI provider (Groq): lists models, sends the previewed request with the user’s key, names provider and model', async ({ context, dashboard }) => {
+  const requests: Array<{ method: string; path: string; auth: string | null; body: Record<string, unknown> | null }> = [];
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  await context.route('https://api.groq.com/openai/v1/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const path = new URL(req.url()).pathname;
+    requests.push({ method: req.method(), path, auth: req.headers()['authorization'] ?? null, body: req.method() === 'POST' ? req.postDataJSON() : null });
+    if (path.endsWith('/models')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ object: 'list', data: [{ id: 'llama-3.3-70b-versatile' }, { id: 'llama-3.1-8b-instant' }] }) });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: cors,
+      body: JSON.stringify({
+        id: 'chatcmpl-e2e',
+        model: 'llama-3.3-70b-versatile',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'Use a **hash map** of values you have seen.' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 150, completion_tokens: 12 },
+      }),
+    });
+  });
+
+  const page = await dashboard('#/capture');
+  await page.getByLabel('Title').fill('Two Sum');
+  await page.getByLabel('Subject').selectOption('dsa');
+  await page.getByLabel('Language').selectOption('python');
+  await page.getByLabel('Code').fill(TWO_SUM_CODE);
+  await page.getByLabel('What did I get wrong?').fill('PRIVATE NOTE');
+  await page.getByRole('button', { name: 'Save question' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Two Sum', level: 1 })).toBeVisible();
+  const questionUrl = page.url().split('?')[0]!;
+
+  // Works without AI: the checklist is built from the user's own records.
+  const review = page.getByRole('region', { name: 'Review without AI' });
+  await expect(review).toContainText('Not AI: nothing is sent anywhere.');
+  await expect(review).toContainText('Your code is saved (Python).');
+  await expect(review).toContainText('Write down the time and space complexity.');
+  expect(requests).toHaveLength(0);
+  await review.scrollIntoViewIfNeeded();
+  await shot(page, '21-review-without-ai');
+
+  // Groq is the default provider; saving the key checks it by listing models (no text is generated).
+  await page.goto(page.url().split('#')[0] + '#/settings');
+  await page.getByLabel(/Turn on the AI assistant/).check();
+  await expect(page.getByLabel('Provider')).toHaveValue('groq');
+  await expect(page.getByRole('link', { name: 'Get a free key ↗' })).toHaveAttribute('href', 'https://console.groq.com/keys');
+  await page.getByLabel('Groq API key').fill('gsk_e2e_0000');
+  await page.getByRole('button', { name: 'Save key' }).click();
+  await expect(page.getByText('Groq answered: 2 models available. Choose one below.')).toBeVisible();
+  expect(requests).toMatchObject([{ method: 'GET', path: '/openai/v1/models', auth: 'Bearer gsk_e2e_0000' }]);
+  await page.getByLabel('Model', { exact: true }).fill('llama-3.3-70b-versatile');
+  await page.getByLabel('Model', { exact: true }).blur();
+  const savedModel = () =>
+    page.evaluate(async () => {
+      const ext = (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<Record<string, { aiModels?: Record<string, string> }>> } } } }).chrome;
+      return (await ext.storage.local.get('konteycodey.settings'))['konteycodey.settings']?.aiModels?.groq ?? null;
+    });
+  await expect.poll(savedModel).toBe('llama-3.3-70b-versatile');
+
+  await page.goto(questionUrl);
+  await page.getByText('Preview exactly what will be sent').click();
+  await expect(page.locator('details pre').nth(1)).not.toContainText('PRIVATE NOTE');
+  await page.getByRole('button', { name: 'Send to Groq' }).click();
+  const answer = page.getByRole('article', { name: /^AI-generated:/ });
+  await expect(answer).toBeVisible();
+  await expect(answer.getByText(/Groq · llama-3\.3-70b-versatile/)).toBeVisible();
+  await expect(answer.locator('strong', { hasText: 'hash map' })).toBeVisible();
+
+  const chat = requests.filter((r) => r.method === 'POST');
+  expect(chat).toHaveLength(1);
+  expect(chat[0]).toMatchObject({ path: '/openai/v1/chat/completions', auth: 'Bearer gsk_e2e_0000' });
+  expect(chat[0]!.body).toMatchObject({ model: 'llama-3.3-70b-versatile', stream: false });
+  expect((chat[0]!.body!.messages as unknown[]).length).toBe(2);
+  expect(JSON.stringify(chat[0]!.body)).toContain('Title: Two Sum');
+  expect(JSON.stringify(chat[0]!.body)).not.toContain('PRIVATE NOTE');
+  await answer.scrollIntoViewIfNeeded();
+  await shot(page, '20-free-ai-answer');
 });
 
 test('page sample: saves a cleaned copy of a supported page and refuses assessment pages', async ({ context, extensionId }) => {

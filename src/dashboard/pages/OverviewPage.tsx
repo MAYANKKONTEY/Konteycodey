@@ -19,12 +19,12 @@ import {
 import { formatDuration, formatLocalDateTime } from '../../core/format';
 import { todayKey } from '../../core/heatmap';
 import { recommendations, revisionQueue } from '../../core/insights';
-import { goalFromSettings, studySummary } from '../../core/study';
+import { goalFromSettings, studySummary, type StudySummary } from '../../core/study';
 import { db } from '../../db/database';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import { DEFAULT_REVISION_INTERVALS } from '../../core/settings';
 import { BarList, ChartCard, Heatmap, heatmapTable, StatTile } from '../../ui/charts';
-import { Badge, Button, Card, EmptyState, SectionTitle, Segmented } from '../../ui/components';
+import { Badge, Button, Card, cx, EmptyState, SectionTitle, Segmented } from '../../ui/components';
 import { href, navigate } from '../../ui/router';
 import { useGithub } from '../../ui/useGithub';
 import { useLibrary } from '../../ui/useLibrary';
@@ -165,7 +165,7 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Header />
+      <Header study={data.study} />
       <GettingStarted questions={lib.questions.length} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -346,12 +346,55 @@ export function OverviewPage() {
   );
 }
 
-function Header() {
+const HERO_DATE = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+
+function greeting(now: Date): string {
+  const h = now.getHours();
+  if (h < 5) return 'Up late';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+/** Page header with today's numbers. Every number comes from recorded practice. */
+function Header({ study }: { study?: StudySummary | null }) {
+  const now = new Date();
   return (
-    <header>
-      <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
-      <p className="mt-1 text-sm text-muted">Your practice at a glance. Unknown values are shown as “—”, never estimated.</p>
+    <header className="relative overflow-hidden rounded-3xl border border-border bg-surface px-5 py-6 shadow-card md:px-8">
+      <div aria-hidden="true" className="pointer-events-none absolute -top-28 -right-20 h-72 w-72 rounded-full bg-sunset opacity-25 blur-3xl" />
+      <div className="relative flex flex-wrap items-end justify-between gap-5">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-subtle">
+            {greeting(now)} · {HERO_DATE.format(now)}
+          </p>
+          <h1 className="page-title mt-2">Overview</h1>
+          <p className="mt-2 max-w-xl text-sm text-muted">Your practice at a glance. Unknown values are shown as “—”, never estimated.</p>
+        </div>
+        {study && (
+          <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+            <HeroStat label="Day streak" value={String(study.streak.current)} unit={study.streak.current === 1 ? 'day' : 'days'} highlight />
+            <HeroStat
+              label="Practised today"
+              value={study.goal.questions !== null ? `${study.today.practised}/${study.goal.questions}` : String(study.today.practised)}
+              unit={study.goal.questions !== null ? 'goal' : study.today.practised === 1 ? 'question' : 'questions'}
+            />
+            <HeroStat label="Active today" value={study.today.activeMinutes ? String(study.today.activeMinutes) : '—'} unit={study.today.activeMinutes ? 'min' : ''} />
+          </dl>
+        )}
+      </div>
     </header>
+  );
+}
+
+function HeroStat({ label, value, unit, highlight = false }: { label: string; value: string; unit: string; highlight?: boolean }) {
+  return (
+    <div className={cx('min-w-[6.5rem] rounded-2xl border px-3.5 py-2.5', highlight ? 'border-transparent bg-sunset text-sun-fg' : 'border-border bg-surface-2')}>
+      <dt className={cx('text-[11px] font-medium', highlight ? 'text-sun-fg' : 'text-muted')}>{label}</dt>
+      <dd className="mt-1 font-pixel text-[26px] font-semibold leading-none tabular-nums">
+        {value}
+        {unit && <span className="ml-1 font-sans text-xs font-medium">{unit}</span>}
+      </dd>
+    </div>
   );
 }
 

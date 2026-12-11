@@ -62,21 +62,23 @@ export function Sidebar({ active }: { active: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [active]);
   return (
-    <aside className="z-10 flex w-full shrink-0 flex-col border-b border-border bg-surface px-3 py-3 md:sticky md:top-0 md:h-screen md:w-56 md:overflow-y-auto md:border-r md:border-b-0 md:py-4">
+    <aside className="z-10 flex w-full shrink-0 flex-col border-b border-border bg-surface/90 px-3 py-3 backdrop-blur md:sticky md:top-0 md:h-screen md:w-60 md:overflow-y-auto md:border-r md:border-b-0 md:py-5">
       <div className="flex items-center gap-2 md:mb-4 md:flex-col md:items-stretch md:gap-0">
         <a href={href('/overview')} className="flex items-center gap-2 px-2 md:mb-5">
-          <Logo size={26} />
-          <span className="text-sm font-semibold tracking-tight">konteyCodey</span>
+          <Logo size={30} />
+          <span className="font-display text-[1.9rem] font-bold leading-none tracking-wide">
+            kontey<span className="text-accent">Codey</span>
+          </span>
         </a>
         <a
           href={href('/capture')}
-          className="ml-auto flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:opacity-90 md:ml-0"
+          className="ml-auto flex h-9 items-center justify-center gap-1.5 rounded-full bg-sunset px-4 text-sm font-medium text-sun-fg shadow-[0_6px_16px_-8px_rgb(255_123_0/0.7)] transition-[filter,transform] hover:brightness-105 active:translate-y-px md:ml-0"
         >
           <span aria-hidden>＋</span> New question
         </a>
         <button
           type="button"
-          className="flex h-8 items-center rounded-md border border-border px-2.5 text-sm text-text hover:bg-surface-2 md:hidden"
+          className="flex h-9 items-center rounded-full border border-border px-3.5 text-sm text-text hover:bg-surface-2 md:hidden"
           aria-expanded={menuOpen}
           aria-controls="main-nav"
           onClick={() => setMenuOpen((o) => !o)}
@@ -87,15 +89,15 @@ export function Sidebar({ active }: { active: string }) {
       <nav id="main-nav" aria-label="Main" className={cx('mt-3 flex-col gap-3 md:mt-0 md:flex', menuOpen ? 'flex' : 'hidden')}>
         {GROUPS.map((g, i) => (
           <div key={i} className="flex flex-col gap-0.5">
-            {g.label && <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wide text-subtle">{g.label}</div>}
+            {g.label && <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-subtle">{g.label}</div>}
             {g.items.map((item) => (
               <a
                 key={item.id}
                 href={href(item.to)}
                 aria-current={active === item.id ? 'page' : undefined}
                 className={cx(
-                  'flex h-8 items-center justify-between rounded-md px-2 text-sm',
-                  active === item.id ? 'bg-surface-2 font-medium text-text' : 'text-muted hover:bg-surface-2 hover:text-text',
+                  'flex h-8 items-center justify-between rounded-full px-3 text-sm transition-colors',
+                  active === item.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-surface-2 hover:text-text',
                 )}
               >
                 {item.label}
@@ -110,7 +112,7 @@ export function Sidebar({ active }: { active: string }) {
           </div>
         ))}
       </nav>
-      <div className="mt-auto hidden px-2 pt-4 text-[11px] leading-relaxed text-subtle md:block">
+      <div className="mt-auto hidden px-3 pt-4 text-[11px] leading-relaxed text-subtle md:block">
         {gh?.config
           ? `Local-first · synced to ${gh.config.owner}/${gh.config.repo}`
           : 'Local-first · your data stays in this browser until you connect GitHub.'}

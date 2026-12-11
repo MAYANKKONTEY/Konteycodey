@@ -51,7 +51,7 @@ function dayRow(d: DayActivity) {
 export function heatmapSvg(values: ReadonlyMap<string, number>, today: string, theme: 'light' | 'dark'): string {
   const cells = heatCells(values, today);
   const colors = HEAT_COLORS[theme];
-  const ink = theme === 'light' ? '#62626e' : '#9a9ba7';
+  const ink = theme === 'light' ? '#6f4518' : '#e7bc91';
   const size = 10;
   const gap = 2;
   const left = 30;

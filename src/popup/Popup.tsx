@@ -136,13 +136,16 @@ export function Popup() {
   }
 
   return (
-    <div className="flex w-[360px] flex-col gap-3 p-4 text-sm">
+    <div className="relative flex w-[360px] flex-col gap-3 overflow-hidden p-4 text-sm">
+      <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-16 h-48 w-48 rounded-full bg-sunset opacity-20 blur-3xl" />
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Logo size={26} />
+          <Logo size={32} />
           <div>
-            <div className="font-semibold leading-tight tracking-tight">konteyCodey</div>
-            <div className="text-[11px] text-subtle">Solve. Track. Learn. Prove.</div>
+            <div className="font-display text-[1.75rem] font-bold leading-none tracking-wide">
+              kontey<span className="text-accent">Codey</span>
+            </div>
+            <div className="mt-0.5 text-[11px] text-subtle">Solve. Track. Learn. Prove.</div>
           </div>
         </div>
         <Button size="sm" variant="ghost" onClick={() => openDashboard('#/overview')}>
@@ -150,7 +153,7 @@ export function Popup() {
         </Button>
       </header>
 
-      <section className="rounded-lg border border-border bg-surface p-3" aria-label="Current page">
+      <section className="relative rounded-2xl border border-border bg-surface p-3.5 shadow-card" aria-label="Current page">
         {tab === null ? (
           <p className="text-muted">Checking this tab…</p>
         ) : supported ? (
@@ -198,9 +201,9 @@ export function Popup() {
               </div>
             )}
 
-            <div className="flex items-center justify-between rounded-md bg-surface-2 px-2.5 py-2" aria-live="polite">
+            <div className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2.5" aria-live="polite">
               <div>
-                <div className="font-mono text-lg tabular-nums">{tracker ? clock(tracker.activeSeconds) : '—:—'}</div>
+                <div className="font-pixel text-2xl font-semibold leading-tight tabular-nums">{tracker ? clock(tracker.activeSeconds) : '—:—'}</div>
                 <div className="text-[11px] text-muted">
                   {!tracker
                     ? 'Timer not available on this tab — reload the page.'
@@ -251,7 +254,7 @@ export function Popup() {
 
       {today && <GoalStrip study={today.study} />}
 
-      <section className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface text-xs">
+      <section className="relative flex flex-col divide-y divide-border rounded-2xl border border-border bg-surface text-xs shadow-card">
         <Row
           label="GitHub"
           value={
@@ -319,7 +322,7 @@ function SampleSaver({ tabId, platformName, open }: { tabId: number | null; plat
   }
 
   return (
-    <details open={open} className="rounded-md border border-border px-2.5 py-2 text-xs">
+    <details open={open} className="rounded-xl border border-border px-3 py-2 text-xs">
       <summary className="cursor-pointer font-medium text-text">Help add {platformName} support: save a page sample</summary>
       <div className="mt-2 flex flex-col gap-2 text-muted">
         <p>
@@ -332,7 +335,7 @@ function SampleSaver({ tabId, platformName, open }: { tabId: number | null; plat
         <label className="flex flex-col gap-1">
           <span>What is on screen?</span>
           <select
-            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-text"
+            className="rounded-lg border border-border bg-surface-2 px-2 py-1 text-text"
             value={scenario}
             onChange={(e) => setScenario(e.target.value as SampleScenario)}
           >
@@ -346,7 +349,7 @@ function SampleSaver({ tabId, platformName, open }: { tabId: number | null; plat
         <label className="flex flex-col gap-1">
           <span>Words to hide (your name, roll number), separated by commas</span>
           <input
-            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-text"
+            className="rounded-lg border border-border bg-surface-2 px-2 py-1 text-text"
             value={hide}
             onChange={(e) => setHide(e.target.value)}
             placeholder="e.g. Your Name, 21XX1A0501"
@@ -373,7 +376,7 @@ function GoalStrip({ study }: { study: StudySummary }) {
   const { goal, today } = study;
   const streak = `${study.streak.current}${study.capped.streak ? '+' : ''} day${study.streak.current === 1 ? '' : 's'}`;
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs" aria-label="Daily goal">
+    <section className="relative flex flex-col gap-2 rounded-2xl border border-border bg-surface px-3 py-2.5 text-xs shadow-card" aria-label="Daily goal">
       {hasGoal(goal) ? (
         <>
           <div className="flex items-center justify-between gap-2">
@@ -406,15 +409,15 @@ function Mini({ label, value, onClick, title }: { label: string; value: number |
       <div className="text-[11px] text-muted" title={title}>
         {label}
       </div>
-      <div className="mt-0.5 truncate text-base font-semibold tabular-nums">{value ?? '—'}</div>
+      <div className="mt-0.5 truncate font-pixel text-lg font-semibold leading-tight tabular-nums">{value ?? '—'}</div>
     </>
   );
   return onClick ? (
-    <button type="button" onClick={onClick} className="rounded-lg border border-border bg-surface px-2.5 py-2 text-left hover:border-border-strong">
+    <button type="button" onClick={onClick} className="relative rounded-2xl border border-border bg-surface px-2.5 py-2 text-left shadow-card transition-colors hover:border-border-strong">
       {body}
     </button>
   ) : (
-    <div className="rounded-lg border border-border bg-surface px-2.5 py-2">{body}</div>
+    <div className="relative rounded-2xl border border-border bg-surface px-2.5 py-2 shadow-card">{body}</div>
   );
 }
 

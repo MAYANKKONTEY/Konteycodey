@@ -5,6 +5,7 @@ import path from 'node:path';
 import { thirdPartyNotices } from './build-tools/notices';
 
 import { GITHUB_HOST_PERMISSIONS, PLATFORM_HOST_PERMISSIONS } from './src/platforms/hosts';
+import { AI_OPTIONAL_HOST_PERMISSIONS } from './src/core/ai-providers';
 
 export { PLATFORM_HOST_PERMISSIONS };
 
@@ -36,7 +37,11 @@ export default defineConfig({
     // these tabs only, and content scripts run only there.
     host_permissions: PLATFORM_HOST_PERMISSIONS,
     // GitHub access is requested when the user connects, not at install.
-    optional_host_permissions: GITHUB_HOST_PERMISSIONS,
+    // AI: only for a local server (Ollama, LM Studio) or a custom address,
+    // asked for one origin at a time when the user saves that address. The
+    // free cloud providers and Anthropic allow extension origins and need
+    // no permission.
+    optional_host_permissions: [...GITHUB_HOST_PERMISSIONS, ...AI_OPTIONAL_HOST_PERMISSIONS],
     // Asked for only when the user turns on revision reminders in Settings.
     optional_permissions: ['notifications'],
     action: { default_title: 'konteyCodey' },

@@ -12,7 +12,8 @@ konteyCodey is a personal practice tracker. It has **no servers, no accounts, no
 | Active time on recognised question pages | While a supported question page is visible, focused and you interacted recently. Only *that* input happened is recorded, never which keys | Same local storage |
 | Your Codeforces handle / LeetCode username | If you enter them for imports or result detection | Local settings |
 | GitHub access token | If you connect GitHub | Local extension storage only |
-| Anthropic API key | If you turn on the optional AI assistant and add a key | Local extension storage only |
+| AI API keys (one per provider) | If you turn on the optional AI assistant and add a key | Local extension storage only |
+| AI provider, model and address choices | When you choose them in Settings | Local settings |
 | Answers from the AI assistant | When you press Send | Local extension storage |
 | Daily goal, reminder time, setup choices | When you set them | Local settings |
 | Platform profile numbers (LeetCode: solved counts, ranking, contest rating; Codeforces: rating, rank, rating history) | When the Platform stats page fetches them for the handle you entered | Local extension storage, replaced on each refresh. Codeforces also returns names, city, organisation and photos; those are dropped and never stored |
@@ -24,14 +25,14 @@ The extension can see only these sites: `learning.ccbp.in`, `leetcode.com`, `www
 
 - **Coding platforms** — public question details, your public submission history and public profile numbers, requested without your login cookies, when you open the capture form for a recognised question, press Import, open the Platform stats page, or have result detection on while you are on a question page.
 - **GitHub** — only if you connect it: your saved questions, code, notes (unless you turn notes off) and activity summaries are committed to **the one repository you choose**, using the token you provide. Nothing is sent to GitHub otherwise.
-- **Anthropic** — only if you turn on the AI assistant, add your own API key and press **Send**: the request you can preview on screen (question details, the code you chose, and your notes only if you tick the box; or, for the weekly review, aggregate numbers only). Anthropic processes it under your own agreement with Anthropic.
+- **The AI provider you choose** — only if you turn on the AI assistant and press **Send**: the request you can preview on screen (question details, the code you chose, and your notes only if you tick the box; or, for the weekly review, aggregate numbers only). It goes to the one provider you picked: Groq, Google Gemini, OpenRouter, Anthropic (Claude), another API address you entered, or a server on your own computer (Ollama, LM Studio), in which case it does not leave your machine. The provider processes it under your own agreement with it; some free tiers (Google's, for example) may use requests to improve the provider's products. Checking a key sends only the key, to list the provider's models.
 
-All requests use HTTPS. Nothing is sold, shared with or sent to the developer or any other party.
+All requests use HTTPS, except to an AI server on your own computer (`localhost`), which never leaves the machine. Nothing is sold, shared with or sent to the developer or any other party.
 
 ## Your control
 
 - **Export**: Settings → Export backup (JSON), CSV or Markdown, at any time.
-- **Delete**: delete single questions, remove the API key, disconnect GitHub (removes the token), or Settings → Delete everything (removes all local data, tokens and keys). Uninstalling the extension also deletes its local data.
+- **Delete**: delete single questions, remove an AI key, disconnect GitHub (removes the token), or Settings → Delete everything (removes all local data, tokens and keys, and gives back any AI address permissions). Uninstalling the extension also deletes its local data.
 - **GitHub**: data already committed to your repository is in your GitHub account; manage or delete it there. Revoke the token on GitHub when you disconnect.
 - **Turn things off**: time tracking, the page card, result detection, GitHub sync, revision reminders and the AI assistant each have their own switch.
 - **Reminders**: shown by Chrome on your computer, computed from local data. Turning them off also gives back the notifications permission.

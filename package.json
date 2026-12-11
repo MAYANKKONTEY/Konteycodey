@@ -2,7 +2,7 @@
   "name": "konteycodey",
   "description": "Personal coding intelligence: capture, organize and analyze your coding practice.",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "repository": "github:MAYANKKONTEY/Konteycodey",
   "type": "module",
@@ -20,6 +20,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
+    "@fontsource-variable/pixelify-sans": "^5.3.1",
+    "@fontsource/amatic-sc": "^5.3.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "react": "^19.3.1",

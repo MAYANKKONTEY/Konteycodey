@@ -19,6 +19,7 @@ import { useSettings } from '../../ui/useSettings';
 import { OUTCOME_HINTS, OUTCOME_LABELS } from './AnalyticsPage';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import { QuestionAiCard } from '../ai';
+import { SelfReviewCard } from '../SelfReviewCard';
 import {
   Badge,
   Button,
@@ -95,7 +96,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
           <a href={href('/questions')} className="text-xs text-muted hover:text-text">
             ← All questions
           </a>
-          <h1 className="mt-2 text-xl font-semibold tracking-tight">{q.title}</h1>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{q.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
             <Badge tone="accent">{platform}</Badge>
             <DifficultyBadge difficulty={q.difficulty} label={q.platformDifficulty} />
@@ -142,6 +143,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
           )}
           <SolutionsCard question={q} solutions={solutions ?? []} />
           <NotesCard question={q} />
+          <SelfReviewCard question={q} attempts={attempts ?? []} solutions={solutions ?? []} reviews={reviews ?? []} />
           <QuestionAiCard question={q} solutions={solutions ?? []} attempts={attempts ?? []} platformName={platform} />
           <AttemptsCard attempts={attempts ?? []} />
           <Card className="p-5">

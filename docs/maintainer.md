@@ -11,7 +11,7 @@ konteyCodey has no server. Each user's library lives in their own browser, and t
 | Library and analytics | Each user's browser (IndexedDB) | Nothing on your side |
 | GitHub sync | Each user's own GitHub account and token. GitHub's API limits are per user. | Nothing on your side |
 | Platform results (LeetCode, Codeforces…) | Each user's browser, calling the platform's public data, rate-limited in the extension | Nothing on your side |
-| AI assistant | Each user's own Anthropic API key | Nothing on your side |
+| AI assistant | Each user's own key for the provider they choose (free Groq, Gemini or OpenRouter keys, a local server, or Anthropic) | Nothing on your side |
 | Downloads | GitHub Releases, or the Chrome Web Store | Free |
 
 What does grow: issues and questions, and keeping platform support working when a site changes its pages. The [contributing guide](../CONTRIBUTING.md) and the [page-sample tool](page-samples.md) exist so users can help with both.

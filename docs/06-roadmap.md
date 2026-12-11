@@ -4,7 +4,7 @@ Phase 0 deliverables 7 (MVP implementation plan) and 10 (first milestone), the P
 
 ## Phases
 
-Status on 2026-12-10 (0.3.0): 263 unit tests and 14 end-to-end tests (Chromium, built extension) pass, including a layout check of every dashboard page in both themes at desktop and phone width.
+Status on 2026-12-11 (0.4.0): 285 unit tests and 15 end-to-end tests (Chromium, built extension) pass, including a layout check of every dashboard page in both themes at desktop and phone width.
 
 | Phase | Deliverable | Status |
 |---|---|---|
@@ -18,6 +18,7 @@ Status on 2026-12-10 (0.3.0): 263 unit tests and 14 end-to-end tests (Chromium, 
 | 7 | Portfolio README in the record repository | **Done** (marker-protected; `PORTFOLIO.md` when the README is yours) |
 | 8 | Production hardening, store listing | Permission tests, CSV-injection guard, sender checks, prompt-injection guard. Privacy policy ([PRIVACY.md](PRIVACY.md)) and listing text ([store-listing.md](store-listing.md)) drafted; `npm run zip` builds the upload, and the **Release** GitHub Actions workflow publishes that zip on the Releases page for each new version merged to `main`, so anyone can install it without building. **Not submitted**: needs your Chrome Web Store developer account and store screenshots taken on the live platforms. **Open source** (0.2.0): MIT license, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` in every build, contributing and security guides, issue forms. Optional **Sign in with GitHub** through a shared GitHub App, switched on by two repository variables once the App is registered ([maintainer.md](maintainer.md)) |
 | 9 | 0.3.0: setup, study tools, platform stats, size | **Done**. First-run setup and a *Getting started* checklist from real state. Daily goal (questions and/or active minutes), 7-day goal record and streak in the popup and Overview, optional once-a-day revision reminder (optional `notifications` permission). **Platform stats** page: LeetCode solved by difficulty, ranking and contest rating; Codeforces rating, rank and full rating history. Page script 129.8 → 57.3 kB, popup 468.9 → 424.5 kB, dashboard first load 648.3 → 447.5 kB (before the 0.3.0 features; current sizes from `npm run size`), with budgets enforced in CI |
+| 10 | 0.4.0: redesign, free AI, review without AI | **Done**. Desert-sunset light and dark themes (every text colour pair checked at WCAG AA 4.5:1; heatmap steps checked for even lightness), hand-drawn display titles and pixel-style numbers with two bundled OFL fonts (Amatic SC, Pixelify Sans; look-alikes for the fonts in the reference images, whose licences are unknown). AI assistant providers: Groq, Google Gemini, OpenRouter (free tiers, your own key), Ollama and LM Studio on your computer, any OpenAI-compatible address, and Claude. **Review without AI** checklist on every question. Page script 57.6 → 58.2 kB, popup 434.7 → 436.0 kB, dashboard first load 462.9 → 466.0 kB |
 
 ## What is verified, and how
 
@@ -39,14 +40,16 @@ Status on 2026-12-10 (0.3.0): 263 unit tests and 14 end-to-end tests (Chromium, 
 | First-run setup and checklist | unit tests for the checklist rules; E2E opens setup on install, saves each step, hides the checklist | the toolbar pin state on a real profile |
 | Platform stats endpoints (LeetCode `matchedUser`/`userContestRanking`/`allQuestionsCount`; Codeforces `user.info`/`user.rating`), including unknown users | live requests on 2026-12-09, saved as fixtures (names and photos replaced); parsers, cache and page tested on them | that they stay available and unchanged |
 | Size of what each part loads | `npm run size`; CI fails over budget | load time on a slow machine |
-| AI assistant: request shape, headers, fallback opt-in, refusal and error handling | unit tests with the real SDK and a fake `fetch`; E2E with api.anthropic.com routed to a stub; a real CORS preflight to api.anthropic.com | a real answer from Claude (needs your API key) |
+| AI assistant (Claude): request shape, headers, fallback opt-in, refusal and error handling | unit tests with the real SDK and a fake `fetch`; E2E with api.anthropic.com routed to a stub; a real CORS preflight to api.anthropic.com | a real answer from Claude (needs your API key) |
+| AI assistant (OpenAI-compatible): address rules, model list (Gemini's `models/` prefix, OpenRouter prices), request body and headers, `<think>` removal, errors (401, Ollama 403, 402/429, 5xx, network, timeout), permission check for local and custom addresses, upgrade keeps earlier Claude users on Claude | unit tests with a fake `fetch`; E2E with api.groq.com routed to a stub (save key, list models, send, label); real CORS preflights from a `chrome-extension://` origin to Groq, OpenRouter, Gemini on 2026-12-11; Ollama's allowed origins read from its source | a real answer from any provider (needs your keys or a local server); Chrome's real permission prompt for a local address |
+| Review without AI checklist | unit tests for every item (missing data, done items, failed-attempt summary, revision dates, time against at least 3 of your own questions); E2E on the question page | — |
 
 ## Inputs needed from you
 
 1. **NextWave**: page samples saved with the popup's **Help add NextWave support** tool (question before submitting, after an accepted and after a failed submission, submission details), checked and shared privately ([page-samples.md](page-samples.md)). That unlocks automatic question detection and capture there.
 2. **GitHub**: a record repository (for example `coding-journey`, or a folder in `Konteycodey`) and a fine-grained token with Contents read/write on it; then `KC_LIVE_REPO=owner/repo KC_LIVE_TOKEN=… npm run test:live` (dry run), or one real sync from the dashboard.
 3. Confirm the first real commits appear on your contribution graph (default branch, your account as author).
-4. **AI (optional)**: an Anthropic API key, if you want to try the assistant.
+4. **AI (optional)**: a free Groq, Gemini or OpenRouter key, Ollama or LM Studio on your computer, or an Anthropic key, if you want to try the assistant with a real provider.
 5. **Chrome Web Store**: a developer account, then upload the zip from the latest release with the text in [store-listing.md](store-listing.md).
 6. **One-click GitHub sign-in (optional)**: register the shared GitHub App and set the two repository variables ([maintainer.md](maintainer.md)), then connect once yourself to check it.
 

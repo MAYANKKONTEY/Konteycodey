@@ -159,7 +159,7 @@ export function QuestionsPage({ params }: { params: URLSearchParams }) {
     <div className="flex flex-col gap-6">
       <header className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">All questions</h1>
+          <h1 className="page-title">All questions</h1>
           <p className="mt-1 text-sm text-muted">Every question you have captured, searchable and filterable.</p>
         </div>
         <Button variant="primary" onClick={() => navigate(href('/capture'))}>
