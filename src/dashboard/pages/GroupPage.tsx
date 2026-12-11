@@ -115,7 +115,7 @@ export function GroupPage({ dim, groupKey }: { dim: Dimension; groupKey: string 
         </a>{' '}
         / {label}
       </p>
-      <h1 className="mt-1 text-xl font-semibold tracking-tight">{label}</h1>
+      <h1 className="mt-1 page-title">{label}</h1>
     </header>
   );
 

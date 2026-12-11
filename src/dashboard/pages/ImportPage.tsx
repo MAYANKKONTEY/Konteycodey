@@ -60,7 +60,7 @@ export function ImportPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">Import history</h1>
+        <h1 className="page-title">Import history</h1>
         <p className="mt-1 text-sm text-muted">
           Pull your past work from the platforms' public APIs. Imports are safe to repeat: questions and submissions already in your library are
           recognised and skipped. Imported history is marked as imported, so it never inflates “saved today” or your streak on the day you import.

@@ -4,6 +4,7 @@ import { makeClient, refreshContributions, runSync } from '../background/sync-ru
 import { ExtensionMessageSchema } from '../core/messages';
 import { loadSettings, onSettingsChanged } from '../core/settings';
 import { catchUpReminder, REMINDER_ALARM, REMINDER_NOTIFICATION, runReminder, scheduleReminder } from '../background/reminders';
+import { keepClaudeForEarlierUsers } from '../background/migrate';
 import { pruneDrafts } from '../db/drafts';
 import { closeStaleSessions } from '../db/sessions';
 import { getConfig } from '../github/store';
@@ -25,6 +26,7 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === 'install') void openDashboard('#/welcome');
+    if (reason === 'update') void keepClaudeForEarlierUsers().catch((e) => console.warn('konteyCodey settings update:', e));
     void browser.alarms.create(SYNC_ALARM, { periodInMinutes: 15 });
     void browser.alarms.create(MAINTENANCE_ALARM, { periodInMinutes: 60 });
     void loadSettings().then((s) => scheduleReminder(s));

@@ -84,7 +84,12 @@ export function App() {
       <Sidebar active={active} />
       <main className="min-w-0 flex-1">
         <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
-          <Suspense fallback={<p className="text-sm text-muted" role="status">Loading…</p>}>{page}</Suspense>
+          <Suspense fallback={<p className="text-sm text-muted" role="status">Loading…</p>}>
+            {/* Re-keyed per page (not per filter change), so each page eases in once. */}
+            <div key={`${section}/${id ?? ''}/${sub ?? ''}`} className="kc-rise">
+              {page}
+            </div>
+          </Suspense>
         </div>
       </main>
     </div>

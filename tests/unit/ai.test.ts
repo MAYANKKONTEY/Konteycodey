@@ -293,6 +293,7 @@ describe('AI storage', () => {
     questionId,
     solutionId: null,
     task: questionId ? ('explain' as const) : ('weekly' as const),
+    provider: 'anthropic' as const,
     requestedModel: 'claude-opus-5-5',
     model: 'claude-opus-5-5',
     fellBack: false,

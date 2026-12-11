@@ -24,6 +24,7 @@ export {
   type AiModelId,
 } from './ai-options';
 import { AI_EFFORTS } from './ai-options';
+import { AI_PROVIDER_IDS, aiProvider } from './ai-providers';
 
 export const SERVER_FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 /** Output budget per request. Answers are short; this is a ceiling, not a target. */
@@ -51,12 +52,15 @@ export const AiResultSchema = z.object({
   /** The solution that was sent, when one was. */
   solutionId: z.string().nullable(),
   task: z.enum(AI_TASKS),
+  /** Where it was sent (src/core/ai-providers.ts). Answers saved before 0.4 came from Claude. */
+  provider: z.enum(AI_PROVIDER_IDS).default('anthropic'),
   /** The model chosen in Settings. */
   requestedModel: z.string(),
   /** The model that actually wrote the answer (differs after a server-side fallback). */
   model: z.string(),
   fellBack: z.boolean(),
-  effort: z.enum(AI_EFFORTS),
+  /** Claude's effort setting; null for other providers. */
+  effort: z.enum(AI_EFFORTS).nullable(),
   /** Markdown, rendered with the safe Markdown renderer. */
   text: z.string(),
   /** The answer hit the output limit and may be cut off. */
@@ -232,4 +236,10 @@ export function modelDisplayName(id: string): string {
   if (!m) return id;
   const family = m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1);
   return `Claude ${family} ${m[2]}${m[3] ? `.${m[3]}` : ''}`;
+}
+
+/** "Claude Opus 5.5" or "Groq · llama-3.3-70b-versatile": who wrote a stored answer. */
+export function answerSource(result: Pick<AiResult, 'provider' | 'model'>): string {
+  if ((result.provider ?? 'anthropic') === 'anthropic') return modelDisplayName(result.model);
+  return `${aiProvider(result.provider).name.replace(/ \(on this computer\)$/, '')} · ${result.model}`;
 }

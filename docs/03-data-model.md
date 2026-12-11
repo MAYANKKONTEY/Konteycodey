@@ -123,11 +123,11 @@ Indexes: `id, &dedupeKey, platformId, subject, difficulty, status, createdAt, up
 - `contributionSnapshots`: the GitHub contribution calendar per login and year (source A).
 - `remoteDeletions`: question folders you asked to remove from GitHub, waiting for the next sync.
 - `syncJobs`: `id, questionId, state (queued · running · failed · done), tries, nextRunAt, lastError, createdAt`.
-- `secrets`: the GitHub token and, if you add one, your Anthropic API key. Stored only here. Never exported, never synced; removed on disconnect / *Remove key* / delete-all.
+- `secrets`: the GitHub token and, if you add them, your AI API keys (one per provider, ids `anthropic.apiKey` and `ai.<provider>.apiKey`). Stored only here. Never exported, never synced; removed on disconnect / *Remove key* / delete-all.
 
 ### AiResult (table `aiResults`)
 
-`id, questionId (null for the weekly review), solutionId, task (explain · review · optimize · weekly), requestedModel, model (the model that wrote it), fellBack, effort, text (Markdown), truncated, inputTokens, outputTokens, createdAt`. Answers from the optional AI assistant. Kept apart from your notes and solutions, always shown under an *AI-generated* label, included in backups, deleted with their question, never synced to GitHub.
+`id, questionId (null for the weekly review), solutionId, task (explain · review · optimize · weekly), provider (groq · gemini · openrouter · ollama · lmstudio · custom · anthropic; answers saved before 0.4.0 have none and are read as anthropic), requestedModel, model (the model that wrote it), fellBack, effort (Claude only, else null), text (Markdown), truncated, inputTokens, outputTokens, createdAt`. Answers from the optional AI assistant. Kept apart from your notes and solutions, always shown under an *AI-generated* label, included in backups, deleted with their question, never synced to GitHub.
 
 ### Versions
 
@@ -170,6 +170,6 @@ Examples: `leetcode.com/problems/two-sum/description/` and `leetcode.com/problem
 }
 ```
 
-Secrets (GitHub token, Anthropic API key), drafts, sync jobs and settings are never in a backup. Version 1 files still import, and version 2 files written before `aiResults` existed import unchanged (the list defaults to empty).
+Secrets (GitHub token, AI API keys), drafts, sync jobs and settings are never in a backup. Version 1 files still import, and version 2 files written before `aiResults` existed import unchanged (the list defaults to empty).
 
 Import validates the whole file first and only adds records. It never overwrites a local question; matches by ID or dedupe key are skipped and reported.

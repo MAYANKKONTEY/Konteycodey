@@ -27,7 +27,7 @@ export function StatsPage() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">Platform stats</h1>
+        <h1 className="page-title">Platform stats</h1>
         <p className="mt-1 text-sm text-muted">
           What LeetCode and Codeforces report about your public profile. These numbers come from the platforms, not from your konteyCodey library,
           and are refreshed when older than six hours.

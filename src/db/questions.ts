@@ -5,6 +5,7 @@ import { newId } from '../core/identity';
 import type { Attempt, Question, QuestionEvent, Review, ReviewOutcome, Solution, SolutionOrigin } from '../core/model';
 import type { SubmissionStatus } from '../core/taxonomy';
 import { db } from './database';
+import { questionWithUrl } from './lookup';
 
 export class DuplicateQuestionError extends Error {
   constructor(readonly existing: Pick<Question, 'id' | 'title'>) {
@@ -34,8 +35,9 @@ export async function findDuplicate(
   d: Pick<QuestionDraft, 'url' | 'platformId' | 'platformLabel' | 'platformQuestionId' | 'title'>,
   ignoreId?: string,
 ): Promise<Question | undefined> {
-  const key = draftIdentity(d).dedupeKey;
-  const existing = await db.questions.where('dedupeKey').equals(key).first();
+  const { dedupeKey: key, canonicalUrl } = draftIdentity(d);
+  // Same key, or the same link saved under another key (one copy has the platform's question ID, the other only the link).
+  const existing = (await db.questions.where('dedupeKey').equals(key).first()) ?? (await questionWithUrl(canonicalUrl, d.platformId));
   return existing && existing.id !== ignoreId ? existing : undefined;
 }
 
@@ -45,7 +47,9 @@ export async function findDuplicate(
  * a transaction that includes `activitySessions` and `questions`.
  */
 async function linkSessions(q: Question): Promise<Question> {
-  const sessions = await db.activitySessions.where('pageKey').equals(q.dedupeKey).toArray();
+  // Pages are keyed like questions; a page whose URL gives no question ID is keyed by its link.
+  const keys = [...new Set([q.dedupeKey, ...(q.canonicalUrl ? [`url|${q.canonicalUrl.toLowerCase()}`] : [])])];
+  const sessions = await db.activitySessions.where('pageKey').anyOf(keys).toArray();
   const unlinked = sessions.filter((s) => s.questionId !== q.id);
   for (const s of unlinked) await db.activitySessions.update(s.id, { questionId: q.id });
   const linked = await db.activitySessions.where('questionId').equals(q.id).toArray();

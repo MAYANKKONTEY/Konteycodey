@@ -36,7 +36,7 @@ Your new requirement (store notes and mistakes on GitHub) and PRD §11 (do not e
 - **Private repo (recommended default):** everything is synced, notes included.
 - **Public repo:** the "Learning notes" option starts **off** and shows a warning; turn it on only if you want notes public. If it is off, `notes.md` is skipped; everything else is synced.
 - **Problem statements** (the platform's own text) are **not** published by default, because most platforms' terms do not allow republishing their content. An option on the GitHub page turns them on.
-- Tokens, the Anthropic API key, settings that identify you and local-only fields are never committed.
+- Tokens, AI API keys, settings that identify you and local-only fields are never committed.
 - Answers from the optional AI assistant are never committed; they stay in the browser.
 - New `metadata.json` keys (`concepts`, `assignment`, `firstSolve`) are written only when they have a value, so existing questions produce no commit after an upgrade.
 

@@ -1,6 +1,7 @@
 import type { Heartbeat } from '../core/messages';
 import type { ActivitySession, Question } from '../core/model';
 import { db } from './database';
+import { questionForKey } from './lookup';
 
 /** Allowed slack between what a page reports and what wall-clock time allows. */
 const SLACK_SECONDS = 60;
@@ -27,7 +28,7 @@ export async function recordHeartbeat(hb: Heartbeat, now = new Date()): Promise<
     if (existing && existing.pageKey !== hb.pageKey) {
       throw new Error('Session id reused for a different page');
     }
-    const question = await db.questions.where('dedupeKey').equals(hb.pageKey).first();
+    const question = await questionForKey(hb.pageKey);
     const session: ActivitySession = {
       id: hb.id,
       pageKey: hb.pageKey,
