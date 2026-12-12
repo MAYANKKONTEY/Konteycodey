@@ -194,6 +194,20 @@ export function needsHostPermission(p: AiProviderInfo): boolean {
   return p.editableUrl;
 }
 
+/**
+ * Local servers serve the OpenAI-compatible API under /v1. When the user types
+ * just the server (http://localhost:11434), add /v1 for them.
+ */
+export function withDefaultPath(p: AiProviderInfo, url: string): string {
+  if (!p.baseUrl.endsWith('/v1')) return url;
+  try {
+    const u = new URL(url);
+    return u.pathname === '/' || u.pathname === '' ? `${u.origin}/v1` : url;
+  } catch {
+    return url;
+  }
+}
+
 /** The address requests go to: the saved one for editable providers, else the built-in one. */
 export function effectiveBaseUrl(p: AiProviderInfo, saved: Partial<Record<string, string>>): string {
   if (!p.editableUrl) return p.baseUrl;

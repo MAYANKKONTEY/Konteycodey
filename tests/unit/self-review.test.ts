@@ -103,7 +103,8 @@ describe('review without AI', () => {
     const reviews: Review[] = [{ id: 'r1', questionId: q.id, reviewedAt: '2026-12-05T10:00:00.000Z', outcome: 'good' }];
     const later = byId(selfReview({ question: q, attempts: [], solutions, reviews, library: [q], today: TODAY })).revision!;
     expect(later.tone).toBe('info');
-    expect(later.text).toMatch(/^Next revision on 2026-12-\d\d\.$/);
+    expect(later.text).toMatch(/^Next revision on .*2026\.$/);
+    expect(later.text).not.toContain('2026-12');
   });
 
   it('compares time only with enough of the user’s own questions of the same difficulty', () => {
@@ -117,6 +118,13 @@ describe('review without AI', () => {
     const time = byId(selfReview({ question: q, attempts: [], solutions, reviews: [], library: [q, ...enough], today: TODAY })).time!;
     expect(time.tone).toBe('info');
     expect(time.text).toBe('You spent 30m. Your average for Medium questions is 20m (from 3 other questions).');
+  });
+
+  it('uses the platform’s attempt count when it is higher than the attempts on record', () => {
+    const { q, solutions } = question({ status: 'accepted' });
+    const imported = { ...q, attemptCount: 5 };
+    const items = byId(selfReview({ question: imported, attempts: [attempt(q, 1, 'accepted')], solutions, reviews: [], library: [imported], today: TODAY }));
+    expect(items.result!.text).toBe('Accepted after 5 attempts.');
   });
 
   it('reads the user’s “can I solve it again” answer as written', () => {

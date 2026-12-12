@@ -9,7 +9,7 @@ import { deleteAiKey, getAiKey, saveAiKey } from '../ai/client';
 import { aiTarget, checkTarget, hasAddressPermission, hostOf, requestAddressPermission } from '../ai/run';
 import type { ModelInfo } from '../ai/openai';
 import { AI_EFFORTS, AI_EFFORT_LABELS, AI_MODELS, aiModel } from '../core/ai';
-import { AI_PROVIDER_GROUPS, AI_PROVIDER_IDS, AI_PROVIDERS, checkBaseUrl, effectiveBaseUrl, type AiProviderId } from '../core/ai-providers';
+import { AI_PROVIDER_GROUPS, AI_PROVIDER_IDS, AI_PROVIDERS, checkBaseUrl, effectiveBaseUrl, withDefaultPath, type AiProviderId } from '../core/ai-providers';
 import type { Settings } from '../core/settings';
 import { Button, Card, Field, Input, SectionTitle, Select } from '../ui/components';
 
@@ -98,11 +98,12 @@ export function AiSettings({ settings, save }: { settings: Settings; save: Save 
 
   /** Saves the address, asks Chrome for access to it (from this click), then lists models. */
   async function onAllowAddress() {
-    const c = checkBaseUrl(urlDraft);
-    if (!c.ok) {
-      setStatus({ ok: false, text: c.error });
+    const checked = checkBaseUrl(urlDraft);
+    if (!checked.ok) {
+      setStatus({ ok: false, text: checked.error });
       return;
     }
+    const c = { ...checked, url: withDefaultPath(provider, checked.url) };
     const granted = await requestAddressPermission(c.url);
     setAllowed(granted);
     await save({ aiUrls: { ...settings.aiUrls, [provider.id]: c.url } });
@@ -270,7 +271,9 @@ export function AiSettings({ settings, save }: { settings: Settings; save: Save 
                   hint={
                     models
                       ? 'Pick from the list or type a model ID.'
-                      : 'Type a model ID, or check the key to load the list of models this provider offers you.'
+                      : provider.key === 'none'
+                        ? 'Type a model ID, or press Load models to list the models on your server.'
+                        : 'Type a model ID, or check the key to load the list of models this provider offers you.'
                   }
                 >
                   <Input

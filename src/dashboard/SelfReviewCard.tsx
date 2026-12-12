@@ -8,6 +8,9 @@ import { Card, SectionTitle, cx } from '../ui/components';
 import { href } from '../ui/router';
 import { useSettings } from '../ui/useSettings';
 
+/** The Revision card on the question page; the checklist's revision items point to it. */
+export const REVISION_CARD_ID = 'revision-card';
+
 const MARK: Record<SelfReviewTone, { icon: string; label: string; className: string }> = {
   done: { icon: '✓', label: 'Done', className: 'bg-success/15 text-success' },
   todo: { icon: '○', label: 'To do', className: 'bg-accent-soft text-accent' },
@@ -72,6 +75,19 @@ export function SelfReviewCard({
                 <a href={href(`/q/${question.id}/edit`)} className="ml-1.5 whitespace-nowrap text-accent hover:underline">
                   Edit →
                 </a>
+              )}
+              {item.action === 'revision' && item.tone !== 'done' && (
+                <button
+                  type="button"
+                  className="ml-1.5 whitespace-nowrap text-accent hover:underline"
+                  onClick={() => {
+                    const card = document.getElementById(REVISION_CARD_ID);
+                    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    card?.querySelector<HTMLElement>('select, button')?.focus({ preventScroll: true });
+                  }}
+                >
+                  Revision →
+                </button>
               )}
             </span>
           </li>

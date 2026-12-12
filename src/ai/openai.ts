@@ -92,13 +92,20 @@ export function httpError(status: number, body: unknown, ep: OpenAiEndpoint, mod
     return new AiError('auth', `${ep.providerName} refused the request${model ? ` for ${model}` : ''}.${suffix}`);
   }
   if (status === 404) {
-    return new AiError('model', `${ep.providerName} did not find ${model ? `the model “${model}”` : 'this address'}. Choose a model from the list in Settings, or check the address.${suffix}`);
+    return new AiError(
+      'model',
+      model
+        ? `${ep.providerName} did not find the model “${model}”. Choose a model from the list in Settings.${suffix}`
+        : `${ep.providerName} has no API at this address. Check it in Settings: OpenAI-compatible addresses usually end in /v1.${suffix}`,
+    );
   }
   if (status === 402) return new AiError('rate_limit', `${ep.providerName} needs credits or a plan for this request.${suffix}`);
   if (status === 429) {
     return new AiError('rate_limit', `${ep.providerName} rate limit reached. Free tiers allow only so many requests a minute or a day: wait and try again, or pick another model.${suffix}`);
   }
   if (status >= 500) return new AiError('overloaded', `${ep.providerName} had an error or is busy. Try again shortly.${suffix}`);
+  // Google answers a bad or missing key with 400 "API key not valid".
+  if (status === 400 && said && /api[ _-]?key/i.test(said)) return new AiError('auth', `${ep.providerName} rejected the key. Check or replace it in Settings.${suffix}`);
   if (status === 400 || status === 413 || status === 422) return new AiError('bad_request', `${ep.providerName} rejected the request.${suffix}`);
   return new AiError('other', `${ep.providerName} answered with status ${status}.${suffix}`);
 }

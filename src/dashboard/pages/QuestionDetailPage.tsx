@@ -19,7 +19,7 @@ import { useSettings } from '../../ui/useSettings';
 import { OUTCOME_HINTS, OUTCOME_LABELS } from './AnalyticsPage';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import { QuestionAiCard } from '../ai';
-import { SelfReviewCard } from '../SelfReviewCard';
+import { REVISION_CARD_ID, SelfReviewCard } from '../SelfReviewCard';
 import {
   Badge,
   Button,
@@ -167,6 +167,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
         </div>
 
         <div className="flex h-fit flex-col gap-6">
+        <div id={REVISION_CARD_ID} className="scroll-mt-6">
         <Card className="p-5">
           <SectionTitle description={plan ? `Next review ${plan.due <= todayKey() ? (plan.overdueDays > 0 ? `${plan.overdueDays}d overdue` : 'today') : formatDay(plan.due)}` : undefined}>
             Revision
@@ -196,6 +197,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
             </div>
           )}
         </Card>
+        </div>
         <Card className="p-5">
           <SectionTitle>Details</SectionTitle>
           <dl className="flex flex-col gap-3 text-sm">

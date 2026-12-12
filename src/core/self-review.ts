@@ -4,6 +4,7 @@
  * dates, time). No AI, no network, no guessing: when something is not
  * recorded, the item asks the user to record it instead of assuming.
  */
+import { parseDayKey } from './analytics';
 import { formatDuration } from './format';
 import { reviewPlan } from './insights';
 import type { Attempt, Question, Review, Solution } from './model';
@@ -67,13 +68,19 @@ function verdictSummary(attempts: readonly Attempt[]): string {
     .join(', ');
 }
 
+/** "Sun, 20 Dec 2026" in the user's locale. */
+function formatDueDay(key: string): string {
+  return parseDayKey(key).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export function selfReview(input: SelfReviewInput): SelfReview {
   const { question: q, attempts, solutions, reviews, library, today, intervals } = input;
   const items: SelfReviewItem[] = [];
   const add = (id: string, tone: SelfReviewTone, text: string, action: SelfReviewItem['action'] = null) => items.push({ id, tone, text, action });
 
   // 1. Result.
-  const tries = attempts.length || q.attemptCount || 0;
+  // Recorded attempts, or the platform's own count when it is higher (imports can hold only some attempts).
+  const tries = Math.max(attempts.length, q.attemptCount ?? 0);
   if (q.status === 'accepted') {
     add('result', 'done', tries > 1 ? `Accepted after ${plural(tries, 'attempt')}.` : 'Accepted.');
   } else if (q.status === 'unknown') {
@@ -132,7 +139,7 @@ export function selfReview(input: SelfReviewInput): SelfReview {
     if (plan.due <= today) {
       add('revision', 'todo', plan.overdueDays > 0 ? `Revision is ${plural(plan.overdueDays, 'day')} overdue. Solve it again, then record the review.` : 'Revision is due today. Solve it again, then record the review.', 'revision');
     } else {
-      add('revision', 'info', `Next revision on ${plan.due}.`);
+      add('revision', 'info', `Next revision on ${formatDueDay(plan.due)}.`);
     }
   } else if (q.revisionStatus === 'mastered') {
     add('revision', 'done', 'Marked as mastered.');

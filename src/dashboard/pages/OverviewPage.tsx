@@ -371,7 +371,7 @@ function Header({ study }: { study?: StudySummary | null }) {
           <p className="mt-2 max-w-xl text-sm text-muted">Your practice at a glance. Unknown values are shown as “—”, never estimated.</p>
         </div>
         {study && (
-          <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+          <dl className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:gap-3">
             <HeroStat label="Day streak" value={String(study.streak.current)} unit={study.streak.current === 1 ? 'day' : 'days'} highlight />
             <HeroStat
               label="Practised today"
@@ -388,9 +388,9 @@ function Header({ study }: { study?: StudySummary | null }) {
 
 function HeroStat({ label, value, unit, highlight = false }: { label: string; value: string; unit: string; highlight?: boolean }) {
   return (
-    <div className={cx('min-w-[6.5rem] rounded-2xl border px-3.5 py-2.5', highlight ? 'border-transparent bg-sunset text-sun-fg' : 'border-border bg-surface-2')}>
-      <dt className={cx('text-[11px] font-medium', highlight ? 'text-sun-fg' : 'text-muted')}>{label}</dt>
-      <dd className="mt-1 font-pixel text-[26px] font-semibold leading-none tabular-nums">
+    <div className={cx('min-w-0 rounded-2xl border px-3 py-2.5 sm:min-w-[6.5rem] sm:px-3.5', highlight ? 'border-transparent bg-sunset text-sun-fg' : 'border-border bg-surface-2')}>
+      <dt className={cx('text-[11px] font-medium leading-tight', highlight ? 'text-sun-fg' : 'text-muted')}>{label}</dt>
+      <dd className="mt-1 whitespace-nowrap font-pixel text-[22px] font-semibold leading-none tabular-nums sm:text-[26px]">
         {value}
         {unit && <span className="ml-1 font-sans text-xs font-medium">{unit}</span>}
       </dd>

@@ -13,6 +13,7 @@ import {
   checkBaseUrl,
   effectiveBaseUrl,
   originPattern,
+  withDefaultPath,
 } from '../../src/core/ai-providers';
 import { SETTINGS_KEY, loadSettings, parseSettings } from '../../src/core/settings';
 import { listAiResults } from '../../src/db/ai';
@@ -68,6 +69,15 @@ describe('provider list', () => {
     expect(checkBaseUrl('ftp://example.com').ok).toBe(false);
     expect(checkBaseUrl('not a url').ok).toBe(false);
     expect(checkBaseUrl('  ').ok).toBe(false);
+  });
+
+  it('adds /v1 when the user types only a local server’s address', () => {
+    expect(withDefaultPath(AI_PROVIDERS.ollama, 'http://localhost:11434')).toBe('http://localhost:11434/v1');
+    expect(withDefaultPath(AI_PROVIDERS.lmstudio, 'http://127.0.0.1:1234/')).toBe('http://127.0.0.1:1234/v1');
+    expect(withDefaultPath(AI_PROVIDERS.ollama, 'http://localhost:11434/v1')).toBe('http://localhost:11434/v1');
+    expect(withDefaultPath(AI_PROVIDERS.ollama, 'http://localhost:11434/api/openai')).toBe('http://localhost:11434/api/openai');
+    // A custom address is used as typed.
+    expect(withDefaultPath(AI_PROVIDERS.custom, 'https://llm.example.com')).toBe('https://llm.example.com');
   });
 
   it('asks Chrome for one host at a time, and only hosts the manifest allows', () => {
@@ -146,6 +156,11 @@ describe('OpenAI-compatible client', () => {
     expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
+  it('says when an address has no API (a missing /v1, for example)', async () => {
+    const { fn } = fakeFetch(() => new Response('404 page not found', { status: 404 }));
+    await expect(listModels(ep({ fetch: fn, local: true, providerId: 'ollama', providerName: 'Ollama (on this computer)' }))).rejects.toThrow('usually end in /v1');
+  });
+
   it('drops a reasoning model’s <think> block', async () => {
     expect(stripThinking('<think>\nhmm\n</think>\n\nThe answer.')).toBe('The answer.');
     expect(stripThinking('No thinking here.')).toBe('No thinking here.');
@@ -165,6 +180,9 @@ describe('OpenAI-compatible client', () => {
     expect((await fail(401, { error: { message: 'Invalid API Key' } }))!.message).toContain('Groq said: Invalid API Key');
     expect((await fail(403, {}, { providerId: 'ollama', providerName: 'Ollama (on this computer)', local: true }))!.message).toContain('OLLAMA_ORIGINS');
     expect(await fail(404, {})).toMatchObject({ kind: 'model' });
+    expect((await fail(404, {}))!.message).toContain('did not find the model “m”');
+    // Google answers a bad key with 400.
+    expect(await fail(400, [{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } }])).toMatchObject({ kind: 'auth' });
     expect(await fail(429, { error: 'slow down' })).toMatchObject({ kind: 'rate_limit' });
     expect(await fail(402, {})).toMatchObject({ kind: 'rate_limit' });
     expect(await fail(503, {})).toMatchObject({ kind: 'overloaded' });

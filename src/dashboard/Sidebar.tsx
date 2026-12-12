@@ -66,19 +66,21 @@ export function Sidebar({ active }: { active: string }) {
       <div className="flex items-center gap-2 md:mb-4 md:flex-col md:items-stretch md:gap-0">
         <a href={href('/overview')} className="flex items-center gap-2 px-2 md:mb-5">
           <Logo size={30} />
-          <span className="font-display text-[1.9rem] font-bold leading-none tracking-wide">
+          <span className="whitespace-nowrap font-display text-[1.6rem] font-bold leading-none tracking-wide md:text-[1.9rem]">
             kontey<span className="text-accent">Codey</span>
           </span>
         </a>
         <a
           href={href('/capture')}
-          className="ml-auto flex h-9 items-center justify-center gap-1.5 rounded-full bg-sunset px-4 text-sm font-medium text-sun-fg shadow-[0_6px_16px_-8px_rgb(255_123_0/0.7)] transition-[filter,transform] hover:brightness-105 active:translate-y-px md:ml-0"
+          aria-label="New question"
+          className="ml-auto flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-sunset px-3 text-sm font-medium text-sun-fg shadow-[0_6px_16px_-8px_rgb(255_123_0/0.7)] transition-[filter,transform] hover:brightness-105 active:translate-y-px sm:px-4 md:ml-0"
         >
-          <span aria-hidden>＋</span> New question
+          {/* Short label on phones so the bar fits; the accessible name stays "New question". */}
+          <span aria-hidden>＋</span> New<span className="hidden sm:inline"> question</span>
         </a>
         <button
           type="button"
-          className="flex h-9 items-center rounded-full border border-border px-3.5 text-sm text-text hover:bg-surface-2 md:hidden"
+          className="flex h-9 shrink-0 items-center rounded-full border border-border px-3.5 text-sm text-text hover:bg-surface-2 md:hidden"
           aria-expanded={menuOpen}
           aria-controls="main-nav"
           onClick={() => setMenuOpen((o) => !o)}
