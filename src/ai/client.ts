@@ -1,7 +1,8 @@
 /**
- * Calls the Anthropic API with the user's own key ("bring your own key").
+ * Keys for every AI provider, and the Anthropic API client (Claude with the
+ * user's own key). The OpenAI-compatible providers are in ./openai.ts.
  *
- * - The key lives in the extension's IndexedDB `secrets` table, like the
+ * - Keys live in the extension's IndexedDB `secrets` table, like the
  *   GitHub token: never in source, settings, backups or GitHub.
  * - Requests go straight from the dashboard to https://api.anthropic.com.
  *   There is no konteyCodey server. Anthropic's API allows browser origins
@@ -10,35 +11,31 @@
  */
 import type Anthropic from '@anthropic-ai/sdk';
 import { AI_MAX_TOKENS, SERVER_FALLBACK_BETA, aiModel, type AiEffort, type AiModelId, type AiPrompt } from '../core/ai';
+import type { AiProviderId } from '../core/ai-providers';
 import { db } from '../db/database';
+import { AiError, type AiAnswer } from './errors';
 
-const KEY_ID = 'anthropic.apiKey';
+export { AiError, type AiAnswer, type AiErrorKind } from './errors';
 
-export async function getAiKey(): Promise<string | null> {
-  const row = await db.secrets.get(KEY_ID);
+/** Anthropic's key keeps its original name, so keys saved before 0.4 still work. */
+function keyId(provider: AiProviderId): string {
+  return provider === 'anthropic' ? 'anthropic.apiKey' : `ai.${provider}.apiKey`;
+}
+
+export async function getAiKey(provider: AiProviderId = 'anthropic'): Promise<string | null> {
+  const row = await db.secrets.get(keyId(provider));
   return typeof row?.value === 'string' && row.value ? row.value : null;
 }
 
-export async function saveAiKey(key: string): Promise<void> {
+export async function saveAiKey(key: string, provider: AiProviderId = 'anthropic'): Promise<void> {
   const k = key.trim();
   if (!k) throw new AiError('no_key', 'Enter an API key.');
-  await db.secrets.put({ key: KEY_ID, value: k });
+  if (/\s/.test(k) || k.length > 500) throw new AiError('no_key', 'This does not look like an API key: it has spaces or is too long.');
+  await db.secrets.put({ key: keyId(provider), value: k });
 }
 
-export async function deleteAiKey(): Promise<void> {
-  await db.secrets.delete(KEY_ID);
-}
-
-export type AiErrorKind = 'no_key' | 'auth' | 'model' | 'rate_limit' | 'overloaded' | 'network' | 'refusal' | 'bad_request' | 'empty' | 'other';
-
-export class AiError extends Error {
-  constructor(
-    readonly kind: AiErrorKind,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'AiError';
-  }
+export async function deleteAiKey(provider: AiProviderId = 'anthropic'): Promise<void> {
+  await db.secrets.delete(keyId(provider));
 }
 
 type Sdk = typeof import('@anthropic-ai/sdk');
@@ -92,17 +89,6 @@ export async function checkAiKey(opts: ClientOptions): Promise<void> {
 export interface AiRequest extends AiPrompt {
   model: AiModelId;
   effort: AiEffort;
-}
-
-export interface AiAnswer {
-  text: string;
-  /** The model that wrote the answer. */
-  model: string;
-  /** A server-side fallback model answered because the requested one declined. */
-  fellBack: boolean;
-  truncated: boolean;
-  inputTokens: number | null;
-  outputTokens: number | null;
 }
 
 /** The exact request body, so tests and the preview agree on what is sent. */

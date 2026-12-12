@@ -82,7 +82,7 @@ export function ActivityPage() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">Activity</h1>
+        <h1 className="page-title">Activity</h1>
         <p className="mt-1 text-sm text-muted">
           Internal learning activity recorded in this browser. Imported history counts on the day it happened; the import itself does not.
         </p>

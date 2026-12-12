@@ -10,6 +10,7 @@
  * version 2 files still import unchanged.
  */
 import { REMINDER_ALARM } from '../core/study';
+import { GITHUB_HOST_PERMISSIONS, PLATFORM_HOST_PERMISSIONS } from '../platforms/hosts';
 import { z } from 'zod';
 import { AiResultSchema } from '../core/ai';
 import {
@@ -213,5 +214,15 @@ export async function deleteEverything(): Promise<void> {
     if (await browser.permissions.contains({ permissions: ['notifications'] })) await browser.permissions.remove({ permissions: ['notifications'] });
   } catch {
     // Nothing to give back, or Chrome refused: the reminder stays off either way.
+  }
+  try {
+    // Addresses granted for a local or custom AI server.
+    const keep = new Set([...PLATFORM_HOST_PERMISSIONS, ...GITHUB_HOST_PERMISSIONS]);
+    const origins = ((await browser.permissions.getAll()).origins ?? []).filter((o) => !keep.has(o));
+    // One at a time: Chrome refuses the whole call if any one origin is required,
+    // and that must not leave the others granted.
+    await Promise.allSettled(origins.map((o) => browser.permissions.remove({ origins: [o] })));
+  } catch {
+    // Nothing to give back.
   }
 }

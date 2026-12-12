@@ -16,8 +16,8 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string; 
       args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
       ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
     });
-    // No test may reach a real platform, GitHub or Anthropic: anything not routed by the test itself fails fast.
-    await context.route(/^https:\/\/([a-z0-9-]+\.)*(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|ccbp\.in|github\.com|anthropic\.com)\//, (route) =>
+    // No test may reach a real platform, GitHub or an AI provider: anything not routed by the test itself fails fast.
+    await context.route(/^https:\/\/([a-z0-9-]+\.)*(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|ccbp\.in|github\.com|anthropic\.com|groq\.com|googleapis\.com|openrouter\.ai)\//, (route) =>
       route.fulfill({ status: 503, contentType: 'text/plain', body: 'blocked in tests' }),
     );
     await use(context);

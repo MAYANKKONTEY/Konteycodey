@@ -5,11 +5,26 @@
  */
 import * as z from 'zod/mini';
 import { AI_EFFORTS, AI_MODEL_IDS, DEFAULT_AI_MODEL } from './ai-options';
+import { AI_PROVIDER_IDS, DEFAULT_AI_PROVIDER, type AiProviderId } from './ai-provider-ids';
 import { GOAL_MINUTE_RANGE, GOAL_QUESTION_RANGE } from './study-limits';
 import { NORMALIZED_DIFFICULTIES } from './taxonomy';
 
 // zod/mini (same rules as the full library, a fraction of the size): this
 // module is loaded by the page script on every supported page.
+
+/**
+ * Text per AI provider (model ID, address). Only known provider IDs as keys,
+ * only short strings as values. Checked by hand: z.record would add about
+ * 2.5 kB to the page script.
+ */
+const perProvider = (maxChars: number) =>
+  z.custom<Partial<Record<AiProviderId, string>>>(
+    (v) =>
+      !!v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      Object.entries(v).every(([k, s]) => (AI_PROVIDER_IDS as readonly string[]).includes(k) && typeof s === 'string' && s.length <= maxChars),
+  );
 
 export const CAPTURE_MODES = ['manual', 'automatic'] as const;
 export type CaptureMode = (typeof CAPTURE_MODES)[number];
@@ -59,13 +74,20 @@ export const SettingsSchema = z.object({
   leetcodeUsername: nullableText(),
   codeforcesHandle: nullableText(),
   /**
-   * Optional AI assistant (off by default). Uses the user's own Anthropic
-   * API key, stored separately as a secret; nothing is sent unless the user
-   * presses a button and confirms the preview.
+   * Optional AI assistant (off by default; everything else works without
+   * it). The provider is the user's choice (src/core/ai-providers.ts); keys
+   * are stored separately as secrets. Nothing is sent unless the user presses
+   * a button after seeing the exact request.
    */
   aiEnabled: z._default(z.boolean(), false),
+  aiProvider: z._default(z.enum(AI_PROVIDER_IDS), DEFAULT_AI_PROVIDER),
+  /** Claude model and effort (provider "anthropic"). */
   aiModel: z._default(z.enum(AI_MODEL_IDS), DEFAULT_AI_MODEL),
   aiEffort: z._default(z.enum(AI_EFFORTS), 'medium'),
+  /** Model ID per OpenAI-compatible provider, as listed by that provider. */
+  aiModels: z._default(perProvider(200), {}),
+  /** API address per provider whose address can be changed (local servers, custom). */
+  aiUrls: z._default(perProvider(300), {}),
   /** Daily goal (src/core/study.ts). null = that target is not set. */
   dailyGoalQuestions: z._default(z.nullable(z.int().check(z.gte(GOAL_QUESTION_RANGE.min), z.lte(GOAL_QUESTION_RANGE.max))), null),
   dailyGoalMinutes: z._default(z.nullable(z.int().check(z.gte(GOAL_MINUTE_RANGE.min), z.lte(GOAL_MINUTE_RANGE.max))), null),

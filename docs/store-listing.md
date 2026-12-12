@@ -34,7 +34,8 @@ Upload `.output/konteycodey-<version>-chrome.zip`. Bump `version` in `package.js
 > • A daily goal (questions or active minutes) with progress in the toolbar, your last seven days, and an optional once-a-day reminder when revisions are due.
 > • Platform stats: what LeetCode and Codeforces report about your public profile (solved by difficulty, contest rating, rating history), labelled with where each number came from.
 > • Optional GitHub sync: one meaningful commit per change to a repository you choose, plus analytics files and a portfolio README. The contribution dashboard shows which commits count on your GitHub graph and why.
-> • Optional AI assistant with your own Anthropic API key: explain or review your solution, suggest an optimized version, write a weekly review. Off by default; every answer is labelled AI-generated.
+> • A "Review without AI" checklist on every question, built only from what you recorded.
+> • Optional AI assistant: use a free provider with your own free key (Groq, Google Gemini, OpenRouter's free models), a free model on your own computer (Ollama, LM Studio), any OpenAI-compatible API, or Claude with your Anthropic key. Explain or review your solution, suggest an optimized version, write a weekly review. Off by default; every answer is labelled AI-generated with the provider and model.
 >
 > Private by design: no servers, no accounts, no analytics. The extension can see only the five supported sites, never reads passwords or cookies, and never types, clicks or submits anything for you. Export or delete everything at any time.
 
@@ -62,16 +63,17 @@ Upload `.output/konteycodey-<version>-chrome.zip`. Bump `version` in `package.js
 | Host `https://learning.ccbp.in/*`, `https://leetcode.com/*`, `https://www.hackerrank.com/*`, `https://www.codechef.com/*`, `https://codeforces.com/*` | The content script detects question pages and measures active time there; the popup reads the tab URL/title only on these sites; public question details and submission results are fetched from these platforms. |
 | Optional host `https://api.github.com/*`, `https://github.com/*` | Requested only when the user connects GitHub, to commit to the repository the user chooses and to sign in with GitHub's device flow. |
 | Optional `notifications` | Requested only when the user turns on revision reminders in Settings: at most one notification a day, at the hour the user picks, when revisions are due or the daily goal is not met. Removed again when reminders are turned off. |
+| Optional host `http://localhost/*`, `http://127.0.0.1/*`, `https://*/*` | Only for the optional AI assistant, when the user chooses an AI server on their own computer (Ollama, LM Studio) or types another OpenAI-compatible API address. Chrome asks for that **one** origin when the user presses "Allow and check"; nothing is granted at install, content scripts never use these hosts, and "Delete everything" gives the grants back. The built-in cloud providers (Groq, Google Gemini, OpenRouter, Anthropic) need no permission. |
 
-**Remote code**: No. All code is in the package. The optional AI assistant calls Anthropic's HTTPS API for text answers; it does not load or run code from the network.
+**Remote code**: No. All code is in the package. The optional AI assistant calls the HTTPS API of the provider the user chose (or a server on the user's own computer) for text answers; it does not load or run code from the network. Fonts are bundled.
 
 **Data usage** (what the extension handles; tick what the form asks about after reading its definitions):
 
 | Data type (store's categories) | Handled? | Notes |
 |---|---|---|
 | Personally identifiable information | Only what you type: platform usernames for imports; your GitHub login after connecting | Stored locally |
-| Authentication information | GitHub token and Anthropic API key, if you add them | Stored locally; sent only to GitHub / Anthropic respectively |
-| Website content | Question details and your code on the five supported sites | Stored locally; sent to your GitHub repository if you connect it; sent to Anthropic only when you press Send in the AI assistant |
+| Authentication information | GitHub token and AI API keys, if you add them | Stored locally; each sent only to its own service (GitHub, or the AI provider it belongs to) |
+| Website content | Question details and your code on the five supported sites | Stored locally; sent to your GitHub repository if you connect it; sent to the AI provider you chose only when you press Send in the AI assistant |
 | User activity | Active time on supported question pages (that input happened, not keystrokes) | Stored locally; daily totals synced to your repository if you connect GitHub |
 | Web history | No: only supported question pages are recognised, not browsing history | — |
 | Health, financial, location, personal communications | No | — |

@@ -1,6 +1,6 @@
 # Security policy
 
-konteyCodey handles people's GitHub tokens, optional Anthropic API keys and their practice history. Security reports are welcome and taken seriously.
+konteyCodey handles people's GitHub tokens, optional AI API keys and their practice history. Security reports are welcome and taken seriously.
 
 ## Reporting a vulnerability
 

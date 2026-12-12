@@ -85,11 +85,13 @@ On install, a one-minute **setup** walks through tracking, your handles, a daily
 - **Daily goal and streaks**: questions and/or active minutes a day, progress in the popup, the last 7 days on the Overview, and an optional once-a-day reminder when revisions are due (asks for the notifications permission only if you turn it on).
 - **Platform stats**: what LeetCode (solved by difficulty, ranking, contest rating) and Codeforces (rating, rank, full rating history) report about your public profile, labelled with source and fetch time and kept apart from your own records.
 - **First-run setup and checklist**: a short setup on install and a *Getting started* list worked out from real state (pinned, first question, handle, goal, GitHub, backup).
-- **Light**: the script on question pages is 57 kB; dashboard pages load when opened. `npm run size` reports it and CI enforces budgets.
+- **Light**: the script on question pages is 58 kB; dashboard pages load when opened. `npm run size` reports it and CI enforces budgets.
 - **Dashboards**: overview, heatmaps, weekly report, drill-downs by platform, subject, topic, language and difficulty. Every chart has a table view.
 - **GitHub mirror**: one meaningful commit per change (`docs(leetcode): add Two Sum solution`), organised folders, analytics JSON, heatmap SVGs and a portfolio README. Offline-safe queue with backoff.
 - **Page samples**: save a cleaned copy of a supported page so support for a site is built from its real structure, never from guesses ([how](./docs/page-samples.md)). Refused on exam and assessment pages.
-- **Optional AI assistant** (off by default, your own Anthropic key): explain, review or optimise a solution. You preview exactly what is sent; answers are labelled and never synced.
+- **Review without AI**: every question gets a checklist built only from what you recorded (result, failed attempts, code, complexity, your explanation, revision date, time against your own average). Nothing is sent anywhere.
+- **Optional AI assistant** (off by default): explain, review or optimise a solution with a free provider (Groq, Google Gemini or OpenRouter's free models, using your own free key), a free model on your own computer (Ollama, LM Studio), any other OpenAI-compatible API, or Claude with your Anthropic key. You preview exactly what is sent; answers name the provider and model, are labelled AI-generated and are never synced.
+- **Desert-sunset look**: warm light and dark themes, hand-drawn titles and pixel-style numbers (fonts bundled, nothing loaded from the web).
 - **Your data, portable**: JSON backup/restore, CSV and Markdown export, delete everything.
 
 <details>
@@ -102,6 +104,7 @@ On install, a one-minute **setup** walks through tracking, your handles, a daily
 | ![AI answer](./docs/screenshots/13-ai-answer.png) | ![Settings](./docs/screenshots/05-settings.png) |
 | ![Daily goal](./docs/screenshots/15-daily-goal.png) | ![Platform stats](./docs/screenshots/19-platform-stats.png) |
 | ![First-run setup](./docs/screenshots/17-welcome.png) | ![Popup with daily goal](./docs/screenshots/16-popup-goal.png) |
+| ![Review without AI](./docs/screenshots/21-review-without-ai.png) | ![Answer from a free AI provider](./docs/screenshots/20-free-ai-answer.png) |
 </details>
 
 ## 🧠 How it works
@@ -113,7 +116,7 @@ flowchart LR
     B --> D[(IndexedDB library<br/>Dexie)]
     D --> UI[Dashboard & popup<br/>React]
     D -->|sync queue| G[Your GitHub repo]
-    UI -.->|opt-in, previewed| AI[Anthropic API]
+    UI -.->|opt-in, previewed| AI[AI provider you choose<br/>free cloud · your computer · Claude]
 ```
 
 Content scripts detect the question and track active time. The background worker saves records to a local IndexedDB library and enriches them from public platform APIs. The dashboard reads that library. When GitHub is connected, a queue turns each change into one commit in a repo you choose. Deep dive: [docs/02-architecture.md](./docs/02-architecture.md).
@@ -177,7 +180,7 @@ src/
 ├── db/            # IndexedDB (Dexie): questions, sessions, drafts, backup
 ├── core/          # analytics, heatmap, search, notes, export, tracker
 ├── github/        # auth, sync engine, commit messages, rendering
-├── ai/            # optional Anthropic client
+├── ai/            # optional AI clients (OpenAI-compatible, Anthropic)
 ├── dashboard/     # React dashboard pages
 └── popup/         # toolbar popup
 build-tools/       # build-time helpers (license notices in every zip, size budgets)
@@ -193,6 +196,7 @@ tests/             # unit, e2e (Playwright), live GitHub
 - [x] Privacy policy, store listing and release zip prepared
 - [x] Page-sample tool, MIT license, contributing and security guides, optional one-click GitHub sign-in
 - [x] v0.3.0: first-run setup, daily goal and reminders, platform stats (LeetCode and Codeforces endpoints verified live), smaller page script
+- [x] v0.4.0: desert-sunset redesign, free and local AI providers, "Review without AI" checklist
 - [ ] Automatic NextWave question detection (needs real page samples, [you can help](./docs/page-samples.md); manual timer and capture work)
 - [ ] Sync verified against github.com itself (tested against a fake GitHub API so far)
 - [ ] Chrome Web Store submission
@@ -202,7 +206,8 @@ tests/             # unit, e2e (Playwright), live GitHub
 
 - Submission results are never scraped from pages. They come from you, Codeforces' public API (every verdict) or LeetCode's public recent-accepted list (accepted only).
 - LeetCode exposes only the last 20 accepted submissions publicly: no code, failures or attempt counts.
-- The AI assistant is tested with a stubbed API; answers can be wrong and are always labelled.
+- The AI assistant is tested with stubbed APIs (Anthropic and Groq shapes), not with real keys; answers can be wrong and are always labelled. Free-tier limits and data terms are set by each provider and can change.
+- Ollama blocks requests from extensions unless you start it with `OLLAMA_ORIGINS=chrome-extension://*`; LM Studio needs its "Enable CORS" switch on.
 - Time is an estimate of active time, labelled as such.
 - Platform stats exist only for LeetCode and Codeforces: NextWave, HackerRank and CodeChef expose no public profile data konteyCodey can read.
 - Goal history checks past days against your current goal.
@@ -213,7 +218,7 @@ Full detail: [docs/06-roadmap.md](./docs/06-roadmap.md).
 
 ## 🔒 Privacy
 
-No analytics, no servers. The extension sees only the five platform domains; GitHub access and notifications are optional permissions added only when you connect GitHub or turn on reminders. Requests never carry your browser cookies. The AI assistant contacts `api.anthropic.com` only when you press Send. Uninstalling deletes local data, so export a backup first. Full policy: [docs/PRIVACY.md](./docs/PRIVACY.md) · Security: [docs/05-security.md](./docs/05-security.md).
+No analytics, no servers. The extension sees only the five platform domains; GitHub access and notifications are optional permissions added only when you connect GitHub or turn on reminders. Requests never carry your browser cookies. The AI assistant contacts the provider you chose (or a server on your own computer) only when you press Send; a local or custom address needs your permission for that one host first. Uninstalling deletes local data, so export a backup first. Full policy: [docs/PRIVACY.md](./docs/PRIVACY.md) · Security: [docs/05-security.md](./docs/05-security.md).
 
 ## 🤝 Contributing
 

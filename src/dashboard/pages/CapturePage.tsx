@@ -378,7 +378,7 @@ export function CapturePage({ params, editId }: { params: URLSearchParams; editI
           <a href={isEdit ? href(`/q/${editId}`) : href('/questions')} className="text-xs text-muted hover:text-text">
             ← {isEdit ? 'Back to question' : 'All questions'}
           </a>
-          <h1 className="mt-2 text-xl font-semibold tracking-tight">{isEdit ? 'Edit question' : 'New question'}</h1>
+          <h1 className="mt-2 page-title">{isEdit ? 'Edit question' : 'New question'}</h1>
           <p className="mt-1 text-sm text-muted">
             {isEdit
               ? 'Update details and notes. Stored solutions are never changed here; add a revision from the question page.'

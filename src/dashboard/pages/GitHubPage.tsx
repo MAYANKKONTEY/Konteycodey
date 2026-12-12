@@ -40,7 +40,7 @@ export function GitHubPage() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">GitHub</h1>
+        <h1 className="page-title">GitHub</h1>
         <p className="mt-1 text-sm text-muted">
           Your repository is the permanent record: every question becomes files and a meaningful commit. Local data stays the working copy and
           sync queue, so nothing recorded offline is lost.

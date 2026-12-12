@@ -37,7 +37,7 @@ export function ChartCard({
     <Card className={cx('p-5', className)}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-text">{title}</h2>
+          <h2 className="text-[15px] font-semibold text-text">{title}</h2>
           {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -98,7 +98,7 @@ function Tooltip({ tip }: { tip: Tip | null }) {
   return (
     <div
       role="status"
-      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs shadow-lg"
+      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs shadow-lg"
       style={{ left: tip.x, top: tip.y - 8 }}
     >
       <div className="font-medium text-text">{tip.title}</div>
@@ -466,9 +466,9 @@ export function columnTable(columns: Column[], valueLabel: string) {
 
 export function StatTile({ label, value, sub, title }: { label: string; value: ReactNode; sub?: ReactNode; title?: string }) {
   return (
-    <div className="rounded-lg border border-border bg-surface px-4 py-3" title={title}>
+    <div className="rounded-2xl border border-border bg-surface px-4 py-3 shadow-card transition-colors hover:border-border-strong" title={title}>
       <div className="text-xs text-muted">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-text">{value}</div>
+      <div className="mt-1 font-pixel text-[28px] font-semibold leading-tight tabular-nums text-text">{value}</div>
       {sub && <div className="mt-0.5 text-[11px] text-subtle">{sub}</div>}
     </div>
   );

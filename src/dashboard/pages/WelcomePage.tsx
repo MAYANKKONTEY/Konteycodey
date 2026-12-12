@@ -87,7 +87,7 @@ export function WelcomePage() {
 function StepTitle({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div>
-      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="page-title">{title}</h1>
       {children && <p className="mt-1 text-sm text-muted">{children}</p>}
     </div>
   );

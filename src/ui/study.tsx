@@ -197,7 +197,7 @@ export function GoalMeter({ label, value, target }: { label: string; value: numb
         aria-valuemax={target}
         aria-valuenow={Math.min(value, target)}
       >
-        <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-sunset transition-[width] duration-500" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -265,8 +265,8 @@ export function GoalCard({ study, settingsHref }: { study: StudySummary; setting
               return (
                 <li key={d.date} className="flex flex-col items-center gap-1" title={label}>
                   <span
-                    className={`flex h-8 w-full items-center justify-center rounded-md border text-xs font-semibold ${
-                      d.met ? 'border-transparent bg-accent text-accent-fg' : 'border-border text-subtle'
+                    className={`flex h-8 w-full items-center justify-center rounded-full border text-xs font-semibold ${
+                      d.met ? 'border-transparent bg-sunset text-sun-fg' : 'border-border text-subtle'
                     }`}
                     aria-hidden="true"
                   >

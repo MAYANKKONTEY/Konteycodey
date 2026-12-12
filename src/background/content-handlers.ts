@@ -5,6 +5,7 @@
  */
 import { ContentMessageSchema, type PageStatus } from '../core/messages';
 import { db } from '../db/database';
+import { questionForKey } from '../db/lookup';
 import { createDraft } from '../db/drafts';
 import { recordHeartbeat } from '../db/sessions';
 import type { FetchLike } from '../platforms/api/http';
@@ -48,7 +49,7 @@ export async function handleContentMessage(raw: unknown, sender: SenderInfo, dep
       return { ok: true };
     }
     case 'page.status': {
-      const q = await db.questions.where('dedupeKey').equals(msg.pageKey).first();
+      const q = await questionForKey(msg.pageKey);
       return { saved: q ? { id: q.id, title: q.title } : null } satisfies PageStatus;
     }
     case 'capture.page': {

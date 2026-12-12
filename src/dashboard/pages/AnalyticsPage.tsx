@@ -80,7 +80,7 @@ export function AnalyticsPage() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">Analytics</h1>
+        <h1 className="page-title">Analytics</h1>
         <p className="mt-1 text-sm text-muted">
           Explainable, rule-based insights from your own records. Nothing is reported without enough evidence, and no AI is involved in them.
           {settings?.aiEnabled && ' The optional AI weekly review at the bottom is separate and labelled as AI-generated.'}

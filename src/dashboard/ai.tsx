@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   AI_TASK_LABELS,
   QUESTION_AI_TASKS,
+  answerSource,
   buildQuestionPrompt,
   buildWeeklyPrompt,
   firstCodeBlock,
@@ -22,7 +23,8 @@ import {
 import { formatLocalDateTime } from '../core/format';
 import { NOTE_FIELDS, SOLUTION_ORIGIN_LABELS, type Attempt, type Question, type Solution } from '../core/model';
 import { languageName } from '../core/taxonomy';
-import { AiError, getAiKey, runAi } from '../ai/client';
+import { getAiKey } from '../ai/client';
+import { aiTarget, hostOf, runPrompt, type AiTarget } from '../ai/run';
 import { deleteAiResult, listAiResults, saveAiResult } from '../db/ai';
 import { addAiSolution } from '../db/questions';
 import { Markdown } from '../ui/Markdown';
@@ -31,8 +33,27 @@ import { href } from '../ui/router';
 import { requestSync } from '../ui/sync';
 import { useSettings } from '../ui/useSettings';
 
-function useHasKey(): boolean | null {
-  return useLiveQuery(async () => (await getAiKey()) !== null, [], null);
+/** Whether the chosen provider has what it needs (a key, when it needs one, and a model). */
+function useReady(target: AiTarget | null): { ready: boolean; missing: string } | null {
+  return useLiveQuery(
+    async () => {
+      if (!target) return null;
+      const p = target.provider;
+      if (p.key === 'required' && (await getAiKey(p.id)) === null) return { ready: false, missing: `your ${p.name} API key` };
+      if (!target.baseUrl) return { ready: false, missing: `the API address for ${p.name}` };
+      if (!target.model) return { ready: false, missing: `a ${p.name} model` };
+      return { ready: true, missing: '' };
+    },
+    [target?.provider.id, target?.baseUrl, target?.model],
+    null,
+  );
+}
+
+/** Short name for buttons: "Send to Groq", "Send to Claude". */
+function shortName(target: AiTarget): string {
+  if (target.provider.id === 'anthropic') return 'Claude';
+  if (target.provider.id === 'custom') return hostOf(target.baseUrl) || 'the API';
+  return target.provider.name.replace(/ \(on this computer\)$/, '');
 }
 
 /** Runs one request and stores the answer. */
@@ -41,20 +62,22 @@ function useAiRun() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const target = useMemo(() => (settings ? aiTarget(settings) : null), [settings]);
+
   async function run(prompt: AiPrompt, meta: { task: AiTask; questionId: string | null; solutionId: string | null }): Promise<AiResult | null> {
-    if (!settings) return null;
+    if (!settings || !target) return null;
     setBusy(true);
     setError(null);
     try {
-      const apiKey = await getAiKey();
-      if (!apiKey) throw new AiError('no_key', 'Add your Anthropic API key in Settings first.');
-      const answer = await runAi({ ...prompt, model: settings.aiModel, effort: settings.aiEffort }, { apiKey });
+      const apiKey = target.provider.key === 'none' ? null : await getAiKey(target.provider.id);
+      const answer = await runPrompt(target, prompt, { apiKey });
       return await saveAiResult({
         ...meta,
-        requestedModel: settings.aiModel,
+        provider: target.provider.id,
+        requestedModel: target.model,
         model: answer.model,
         fellBack: answer.fellBack,
-        effort: settings.aiEffort,
+        effort: target.effort,
         text: answer.text,
         truncated: answer.truncated,
         inputTokens: answer.inputTokens,
@@ -67,17 +90,30 @@ function useAiRun() {
       setBusy(false);
     }
   }
-  return { settings, busy, error, run };
+  return { settings, target, busy, error, run };
 }
 
-function RequestPreview({ prompt, model, effort }: { prompt: AiPrompt; model: string; effort: string }) {
+function destination(target: AiTarget): string {
+  const p = target.provider;
+  const where = `To ${hostOf(target.baseUrl)}`;
+  const model = p.id === 'anthropic' ? modelDisplayName(target.model) : target.model || 'no model chosen';
+  const cost =
+    p.group === 'local'
+      ? 'runs on your computer; nothing leaves it'
+      : p.id === 'anthropic'
+        ? 'billed to your Anthropic account'
+        : p.group === 'free'
+          ? `uses your ${p.name} account (free tier limits apply)`
+          : 'uses your account with this service';
+  return [where, model, target.effort ? `effort ${target.effort}` : null, cost].filter(Boolean).join(' · ');
+}
+
+function RequestPreview({ prompt, target }: { prompt: AiPrompt; target: AiTarget }) {
   return (
-    <details className="rounded-md border border-border text-xs">
+    <details className="rounded-xl border border-border text-xs">
       <summary className="cursor-pointer px-3 py-2 text-muted">Preview exactly what will be sent</summary>
       <div className="flex flex-col gap-2 border-t border-border px-3 py-2">
-        <p className="text-muted">
-          To api.anthropic.com · {modelDisplayName(model)} · effort {effort} · billed to your Anthropic account
-        </p>
+        <p className="text-muted">{destination(target)}</p>
         <div>
           <div className="mb-1 font-medium text-muted">Instructions</div>
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-surface-2 p-2 font-mono text-[11px] text-text">{prompt.system}</pre>
@@ -93,12 +129,12 @@ function RequestPreview({ prompt, model, effort }: { prompt: AiPrompt; model: st
 
 export function AiAnswer({ result, children }: { result: AiResult; children?: ReactNode }) {
   return (
-    <article className="rounded-md border border-warning/40 p-4" aria-label={`AI-generated: ${AI_TASK_LABELS[result.task]}`}>
+    <article className="rounded-xl border border-warning/40 p-4" aria-label={`AI-generated: ${AI_TASK_LABELS[result.task]}`}>
       <header className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
         <Badge tone="warning">AI-generated</Badge>
         <span className="font-medium text-text">{AI_TASK_LABELS[result.task]}</span>
         <span>
-          {modelDisplayName(result.model)} · {formatLocalDateTime(result.createdAt)}
+          {answerSource(result)} · {formatLocalDateTime(result.createdAt)}
         </span>
         {result.fellBack && (
           <span title={`${modelDisplayName(result.requestedModel)} declined; Anthropic's fallback model answered.`}>
@@ -114,10 +150,10 @@ export function AiAnswer({ result, children }: { result: AiResult; children?: Re
   );
 }
 
-function NeedsKey() {
+function NeedsSetup({ missing }: { missing: string }) {
   return (
     <p className="text-sm text-muted">
-      Add your Anthropic API key in{' '}
+      Add {missing} in{' '}
       <a href={href('/settings')} className="text-accent hover:underline">
         Settings
       </a>{' '}
@@ -140,8 +176,8 @@ export function QuestionAiCard({
   attempts: readonly Attempt[];
   platformName: string;
 }) {
-  const hasKey = useHasKey();
-  const { settings, busy, error, run } = useAiRun();
+  const { settings, target, busy, error, run } = useAiRun();
+  const ready = useReady(target);
   const results = useLiveQuery(() => listAiResults(question.id), [question.id]);
   const own = useMemo(() => solutions.filter((s) => s.author === 'user').slice().reverse(), [solutions]);
   const [task, setTask] = useState<QuestionAiTask>('explain');
@@ -162,7 +198,7 @@ export function QuestionAiCard({
   const blocked = taskNeedsSolution(task) && !solution;
   const aiCodes = useMemo(() => new Set(solutions.filter((s) => s.author === 'ai').map((s) => s.code.trim())), [solutions]);
 
-  if (!settings?.aiEnabled) return null;
+  if (!settings?.aiEnabled || !target) return null;
 
   async function saveCode(r: AiResult) {
     const block = firstCodeBlock(r.text);
@@ -175,11 +211,13 @@ export function QuestionAiCard({
 
   return (
     <Card className="p-5">
-      <SectionTitle description="Optional. Answers come from Claude with your own Anthropic API key, are labelled AI-generated and stay in this browser. They are never written into your notes or synced to GitHub.">
+      <SectionTitle
+        description={`Optional. Answers come from ${target.provider.name}, the provider you chose in Settings, are labelled AI-generated and stay in this browser. They are never written into your notes or synced to GitHub.`}
+      >
         AI assistant
       </SectionTitle>
-      {hasKey === false ? (
-        <NeedsKey />
+      {ready && !ready.ready ? (
+        <NeedsSetup missing={ready.missing} />
       ) : (
         <div className="flex flex-col gap-3">
           <Segmented label="What should the assistant do?" value={task} options={TASK_OPTIONS} onChange={setTask} />
@@ -199,20 +237,20 @@ export function QuestionAiCard({
               Include my learning notes{!hasNotes && ' (none yet)'}
             </label>
           </div>
-          <RequestPreview prompt={prompt} model={settings.aiModel} effort={settings.aiEffort} />
+          <RequestPreview prompt={prompt} target={target} />
           <div className="flex flex-wrap items-center gap-3">
             <Button
               variant="primary"
               disabled={busy || blocked}
               onClick={() => void run(prompt, { task, questionId: question.id, solutionId: solution?.id ?? null })}
             >
-              {busy ? 'Waiting for Claude…' : 'Send to Claude'}
+              {busy ? `Waiting for ${shortName(target)}…` : `Send to ${shortName(target)}`}
             </Button>
             {blocked && <span className="text-xs text-muted">Add a solution first: this needs your code.</span>}
             {busy && <span className="text-xs text-muted">This can take up to a minute.</span>}
           </div>
           {error && (
-            <div role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+            <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
               {error}
             </div>
           )}
@@ -247,11 +285,11 @@ export function QuestionAiCard({
 
 /** Analytics page: a weekly review written from aggregate numbers only. */
 export function WeeklyAiCard({ stats }: { stats: WeeklyStats }) {
-  const hasKey = useHasKey();
-  const { settings, busy, error, run } = useAiRun();
+  const { settings, target, busy, error, run } = useAiRun();
+  const ready = useReady(target);
   const results = useLiveQuery(() => listAiResults(null), []);
   const prompt = useMemo(() => buildWeeklyPrompt(stats), [stats]);
-  if (!settings?.aiEnabled) return null;
+  if (!settings?.aiEnabled || !target) return null;
   const latest = results?.slice(0, 3) ?? [];
 
   return (
@@ -259,19 +297,19 @@ export function WeeklyAiCard({ stats }: { stats: WeeklyStats }) {
       <SectionTitle description="Optional. Sends only this week's totals, topic names and mistake patterns — no question titles, code or notes. Written by AI and labelled as such.">
         AI weekly review
       </SectionTitle>
-      {hasKey === false ? (
-        <NeedsKey />
+      {ready && !ready.ready ? (
+        <NeedsSetup missing={ready.missing} />
       ) : (
         <div className="flex flex-col gap-3">
-          <RequestPreview prompt={prompt} model={settings.aiModel} effort={settings.aiEffort} />
+          <RequestPreview prompt={prompt} target={target} />
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary" disabled={busy} onClick={() => void run(prompt, { task: 'weekly', questionId: null, solutionId: null })}>
-              {busy ? 'Waiting for Claude…' : 'Write my weekly review'}
+              {busy ? `Waiting for ${shortName(target)}…` : 'Write my weekly review'}
             </Button>
             {busy && <span className="text-xs text-muted">This can take up to a minute.</span>}
           </div>
           {error && (
-            <div role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+            <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
               {error}
             </div>
           )}

@@ -1,9 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { libraryToMarkdown, questionsToCsv } from '../../core/export';
-import { AI_EFFORTS, AI_EFFORT_LABELS, AI_MODELS, aiModel } from '../../core/ai';
 import { ANALYTICS_CADENCES, DEFAULT_REVISION_INTERVALS, type Settings } from '../../core/settings';
-import { checkAiKey, deleteAiKey, getAiKey, saveAiKey } from '../../ai/client';
+import { AiSettings } from '../AiSettings';
 import { DIFFICULTY_LABELS, LANGUAGES, NORMALIZED_DIFFICULTIES, SUBJECTS } from '../../core/taxonomy';
 import { deleteEverything, exportBackup, importBackup, type ImportResult } from '../../db/backup';
 import { db } from '../../db/database';
@@ -76,7 +75,7 @@ export function SettingsPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+        <h1 className="page-title">Settings</h1>
         <p className="mt-1 text-sm text-muted">Tracking, sync, appearance, privacy and your data.</p>
       </header>
 
@@ -296,19 +295,20 @@ export function SettingsPage() {
           <li>The extension can only see pages on NextWave, LeetCode, HackerRank, CodeChef and Codeforces. Other sites are invisible to it.</li>
           <li>
             konteyCodey has no servers and no telemetry. Network requests go only to the platforms' public question APIs (for details you ask it to
-            fill in or import), once you connect it, to GitHub — and only to your chosen repository — and, only if you turn on the AI assistant and press Send, to api.anthropic.com.
+            fill in or import), once you connect it, to GitHub — and only to your chosen repository — and, only if you turn on the AI assistant and press Send, to the AI provider you chose.
           </li>
           <li>Passwords, cookies and account details are never read. Code is read from the page's editor only when you press Save, and nothing is ever typed or submitted for you.</li>
           <li>Time tracking stops on pages that look like exams or assessments.</li>
           <li>
-            The AI assistant is off unless you turn it on. When on, a request is sent to Anthropic only when you press Send, after a preview of
-            exactly what is included. Answers are stored here and labelled AI-generated; they are never synced to GitHub.
+            The AI assistant is off unless you turn it on. When on, a request goes to the provider you chose (a cloud service, or a model on your
+            own computer) only when you press Send, after a preview of exactly what is included. Answers are stored here and labelled AI-generated;
+            they are never synced to GitHub.
           </li>
         </ul>
       </Card>
 
       <Card className="border-danger/40 p-5">
-        <SectionTitle description="Permanently removes every question, solution and note from this browser, the GitHub connection, the AI key and your settings (handles, goal, reminders).">Delete local data</SectionTitle>
+        <SectionTitle description="Permanently removes every question, solution and note from this browser, the GitHub connection, AI keys and your settings (handles, goal, reminders).">Delete local data</SectionTitle>
         {deleted ? (
           <p className="text-sm text-muted">All local data was deleted.</p>
         ) : (
@@ -350,119 +350,3 @@ function IntervalsField({ value, onSave }: { value: readonly number[]; onSave: (
   );
 }
 
-/** Optional AI assistant: the user's own Anthropic key, model and effort. */
-function AiSettings({ settings, save }: { settings: Settings; save: (patch: Partial<Settings>) => Promise<void> }) {
-  const savedKey = useLiveQuery(() => getAiKey(), [], undefined);
-  const [draft, setDraft] = useState('');
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const [checking, setChecking] = useState(false);
-  const fallback = aiModel(settings.aiModel)?.serverFallback ?? false;
-
-  async function onSaveKey() {
-    setStatus(null);
-    try {
-      await saveAiKey(draft);
-      setDraft('');
-      setStatus({ ok: true, text: 'Key saved in this browser.' });
-    } catch (e) {
-      setStatus({ ok: false, text: e instanceof Error ? e.message : 'Could not save the key.' });
-    }
-  }
-
-  async function onCheck() {
-    const key = await getAiKey();
-    if (!key) return;
-    setChecking(true);
-    setStatus(null);
-    try {
-      await checkAiKey({ apiKey: key });
-      setStatus({ ok: true, text: 'Anthropic accepted the key.' });
-    } catch (e) {
-      setStatus({ ok: false, text: e instanceof Error ? e.message : 'The check failed.' });
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  async function onRemove() {
-    await deleteAiKey();
-    setStatus({ ok: true, text: 'Key removed from this browser.' });
-  }
-
-  return (
-    <Card className="p-5">
-      <SectionTitle description="Optional and off by default. Everything else in konteyCodey works without it.">AI assistant</SectionTitle>
-      <div className="flex flex-col gap-4 text-sm">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={settings.aiEnabled} onChange={(e) => void save({ aiEnabled: e.target.checked })} />
-          Turn on the AI assistant (explain or review a solution, suggest an optimized version, write a weekly review)
-        </label>
-        <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
-          <li>
-            Uses your own Anthropic API key. Requests go straight from this browser to api.anthropic.com and are billed to your Anthropic account;
-            konteyCodey has no server.
-          </li>
-          <li>Nothing is sent until you press Send, and you can preview the exact request first.</li>
-          <li>Answers are labelled AI-generated, kept apart from your own notes and solutions, and never synced to GitHub.</li>
-        </ul>
-        {settings.aiEnabled && (
-          <>
-            {savedKey === undefined ? null : savedKey ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span>
-                  API key saved (ends in <span className="font-mono">{savedKey.slice(-4)}</span>)
-                </span>
-                <Button size="sm" onClick={() => void onCheck()} disabled={checking}>
-                  {checking ? 'Checking…' : 'Check key'}
-                </Button>
-                <Button size="sm" variant="danger" onClick={() => void onRemove()}>
-                  Remove key
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-end gap-2">
-                <Field
-                  label="Anthropic API key"
-                  htmlFor="s-ai-key"
-                  className="w-80"
-                  hint="Create one in the Anthropic Console under API keys. Stored only in this browser's extension storage, never in backups or GitHub."
-                >
-                  <Input id="s-ai-key" type="password" autoComplete="off" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} />
-                </Field>
-                <Button variant="primary" disabled={!draft.trim()} onClick={() => void onSaveKey()}>
-                  Save key
-                </Button>
-              </div>
-            )}
-            {status && (
-              <p role="status" className={status.ok ? 'text-xs text-success' : 'text-xs text-danger'}>
-                {status.text}
-              </p>
-            )}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field label="Model" htmlFor="s-ai-model">
-                <Select id="s-ai-model" value={settings.aiModel} onChange={(e) => void save({ aiModel: e.target.value as Settings['aiModel'] })}>
-                  {AI_MODELS.map((m) => (
-                    <option key={m.id} value={m.id}>{m.label}</option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Effort" htmlFor="s-ai-effort" hint="More effort means slower, more thorough and more expensive answers.">
-                <Select id="s-ai-effort" value={settings.aiEffort} onChange={(e) => void save({ aiEffort: e.target.value as Settings['aiEffort'] })}>
-                  {AI_EFFORTS.map((x) => (
-                    <option key={x} value={x}>{AI_EFFORT_LABELS[x]}</option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            <p className="text-xs text-muted">
-              {fallback
-                ? 'Requests to this model opt into Anthropic’s server-side fallback: if a safety check declines a request, Anthropic retries it on its recommended fallback model, and the answer names the model that wrote it.'
-                : 'This model has no server-side fallback: if a safety check declines a request, you see that it was declined and nothing is saved.'}
-            </p>
-          </>
-        )}
-      </div>
-    </Card>
-  );
-}

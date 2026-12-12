@@ -18,7 +18,7 @@ import type {
 
 export const DB_NAME = 'konteycodey';
 
-/** A secret (GitHub token, Anthropic API key). Stored only in the extension's own origin. */
+/** A secret (GitHub token, AI API keys). Stored only in the extension's own origin. */
 export interface SecretRecord {
   key: string;
   value: unknown;

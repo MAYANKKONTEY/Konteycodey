@@ -1,14 +1,15 @@
 /**
  * Calendar heatmap geometry and colour levels, shared by the dashboard and
- * the static SVG in the portfolio README. Colours are a single-hue violet
- * ramp validated with the dataviz ordinal checks (monotone lightness,
- * visible steps, lowest step ≥ 2:1 against the surface) in both themes.
+ * the static SVG in the portfolio README. Colours are a sunset ramp (amber →
+ * burnt orange → desert brown in light, the reverse in dark) checked with the
+ * dataviz ordinal checks: monotone OKLab lightness, visible steps (ΔL ≥ 0.11)
+ * and the lowest step ≥ 2:1 against the card surface, in both themes.
  */
 import { addDays, dayKey, parseDayKey } from './analytics';
 
 export const HEAT_COLORS = {
-  light: { empty: '#ebebf0', levels: ['#a99cf7', '#8473ef', '#6250dc', '#4330b0'] },
-  dark: { empty: '#1d1e28', levels: ['#4a3fa6', '#6455d6', '#8476f5', '#b1a8ff'] },
+  light: { empty: '#f5e6d3', levels: ['#ff9500', '#d46a00', '#a84300', '#583101'] },
+  dark: { empty: '#33220f', levels: ['#8b4a00', '#d46a00', '#ffa200', '#ffdd00'] },
 } as const;
 
 /** 0 = none, 1–4 = share of the busiest day in quarters. */

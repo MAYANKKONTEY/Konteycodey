@@ -19,6 +19,7 @@ import { useSettings } from '../../ui/useSettings';
 import { OUTCOME_HINTS, OUTCOME_LABELS } from './AnalyticsPage';
 import { PLATFORM_NAMES } from '../../platforms/registry';
 import { QuestionAiCard } from '../ai';
+import { REVISION_CARD_ID, SelfReviewCard } from '../SelfReviewCard';
 import {
   Badge,
   Button,
@@ -95,7 +96,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
           <a href={href('/questions')} className="text-xs text-muted hover:text-text">
             ← All questions
           </a>
-          <h1 className="mt-2 text-xl font-semibold tracking-tight">{q.title}</h1>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{q.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
             <Badge tone="accent">{platform}</Badge>
             <DifficultyBadge difficulty={q.difficulty} label={q.platformDifficulty} />
@@ -142,6 +143,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
           )}
           <SolutionsCard question={q} solutions={solutions ?? []} />
           <NotesCard question={q} />
+          <SelfReviewCard question={q} attempts={attempts ?? []} solutions={solutions ?? []} reviews={reviews ?? []} />
           <QuestionAiCard question={q} solutions={solutions ?? []} attempts={attempts ?? []} platformName={platform} />
           <AttemptsCard attempts={attempts ?? []} />
           <Card className="p-5">
@@ -165,6 +167,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
         </div>
 
         <div className="flex h-fit flex-col gap-6">
+        <div id={REVISION_CARD_ID} className="scroll-mt-6">
         <Card className="p-5">
           <SectionTitle description={plan ? `Next review ${plan.due <= todayKey() ? (plan.overdueDays > 0 ? `${plan.overdueDays}d overdue` : 'today') : formatDay(plan.due)}` : undefined}>
             Revision
@@ -194,6 +197,7 @@ export function QuestionDetailPage({ id }: { id: string }) {
             </div>
           )}
         </Card>
+        </div>
         <Card className="p-5">
           <SectionTitle>Details</SectionTitle>
           <dl className="flex flex-col gap-3 text-sm">
@@ -430,6 +434,9 @@ function NotesCard({ question }: { question: Question }) {
 }
 
 function AttemptsCard({ attempts }: { attempts: Attempt[] }) {
+  // Runtime and memory as the platform reported them; columns appear only when some attempt has them.
+  const showRuntime = attempts.some((a) => a.runtimeMs !== null);
+  const showMemory = attempts.some((a) => a.memoryKb !== null);
   return (
     <Card className="p-5">
       <SectionTitle description="Every recorded submission, failed ones included. Verdicts are kept exactly as the platform reported them.">
@@ -442,7 +449,7 @@ function AttemptsCard({ attempts }: { attempts: Attempt[] }) {
           <table className="w-full text-left text-sm">
             <thead className="text-xs text-muted">
               <tr className="border-b border-border">
-                {['#', 'Result', 'Platform verdict', 'Language', 'Submitted'].map((h) => (
+                {['#', 'Result', 'Platform verdict', 'Language', ...(showRuntime ? ['Runtime'] : []), ...(showMemory ? ['Memory'] : []), 'Submitted'].map((h) => (
                   <th key={h} scope="col" className="px-2 py-1.5 font-medium">{h}</th>
                 ))}
               </tr>
@@ -454,6 +461,8 @@ function AttemptsCard({ attempts }: { attempts: Attempt[] }) {
                   <td className="px-2 py-1.5">{STATUS_LABELS[a.status]}</td>
                   <td className="px-2 py-1.5 font-mono text-xs text-muted">{a.platformVerdict ?? '—'}</td>
                   <td className="px-2 py-1.5 text-muted">{a.language ? languageName(a.language) : '—'}</td>
+                  {showRuntime && <td className="px-2 py-1.5 tabular-nums text-muted">{a.runtimeMs !== null ? `${a.runtimeMs.toLocaleString()} ms` : '—'}</td>}
+                  {showMemory && <td className="px-2 py-1.5 tabular-nums text-muted">{a.memoryKb !== null ? formatMemory(a.memoryKb) : '—'}</td>}
                   <td className="px-2 py-1.5 text-muted">{formatLocalDateTime(a.submittedAt ?? a.createdAt)}</td>
                 </tr>
               ))}
@@ -464,3 +473,5 @@ function AttemptsCard({ attempts }: { attempts: Attempt[] }) {
     </Card>
   );
 }
+
+const formatMemory = (kb: number) => (kb >= 1024 ? `${(kb / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB` : `${kb.toLocaleString()} KB`);

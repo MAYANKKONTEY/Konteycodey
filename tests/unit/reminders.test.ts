@@ -98,6 +98,22 @@ describe('revision reminder', () => {
     expect(await runReminder({ now: NOW })).toBe('off');
   });
 
+  it('Delete everything gives back AI server addresses, even if one is refused', async () => {
+    const remove = vi.fn(async (p: { origins?: string[] }) => {
+      if (p.origins?.[0] === 'http://localhost/*') throw new Error('refused');
+      return true;
+    });
+    const getAll = vi.fn(async () => ({
+      origins: ['https://leetcode.com/*', 'https://api.github.com/*', 'http://localhost/*', 'https://ai.example.test/*'],
+    }));
+    Object.assign((fakeBrowser as unknown as { permissions: object }).permissions, { remove, getAll });
+
+    await deleteEverything();
+
+    const asked = remove.mock.calls.map(([p]) => p.origins?.[0]).filter(Boolean);
+    expect(asked).toEqual(['http://localhost/*', 'https://ai.example.test/*']);
+  });
+
   it('stays quiet when nothing is due and there is no goal', async () => {
     await saveSettings({ revisionReminders: true });
     expect(await runReminder({ now: NOW })).toBe('nothing_to_remind');
